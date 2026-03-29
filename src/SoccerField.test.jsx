@@ -51,9 +51,23 @@ describe("SoccerField", () => {
   });
 
   it("creates one plane collider and four boundary wall colliders", () => {
-    render(<SoccerField activePowerZone={null} />);
+    const { rerender } = render(<SoccerField activePowerZone={null} />);
 
     expect(usePlaneMock).toHaveBeenCalledTimes(1);
+    expect(useBoxMock).toHaveBeenCalledTimes(4);
+
+    rerender(
+      <SoccerField
+        activePowerZone={{
+          id: "zone-1",
+          type: "speed",
+          color: "#1dd75f",
+          radius: 7,
+          position: [0, 0],
+        }}
+      />
+    );
+
     expect(useBoxMock).toHaveBeenCalledTimes(4);
   });
 

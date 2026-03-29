@@ -66,11 +66,15 @@ describe("restart rules", () => {
     expect(restartSetup).toMatchObject({
       type: RESTART_TYPES.THROW_IN,
       teamId: TEAM_IDS.TEAM_TWO,
-      takerId: "opponent_one",
-      receiverId: "opponent_two",
+      takerId: "opponent_two",
+      receiverId: "opponent_one",
     });
-    expect(restartSetup.playerStates.opponent_one.position).toEqual(restartSetup.spotPosition);
-    expect(restartSetup.playerStates.opponent_two.position).toEqual(restartSetup.receiverPosition);
+    expect(restartSetup.playerStates[restartSetup.takerId].position).toEqual(
+      restartSetup.spotPosition
+    );
+    expect(restartSetup.playerStates[restartSetup.receiverId].position).toEqual(
+      restartSetup.receiverPosition
+    );
   });
 
   test("supports keeper punt restarts with explicit taker and receiver overrides", () => {

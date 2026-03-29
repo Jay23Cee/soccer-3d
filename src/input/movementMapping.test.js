@@ -5,6 +5,7 @@ import {
   buildCameraPlanarBasis,
   getAutoMappingForCamera,
   mapArrowStateToWorldDirection,
+  mapInputVectorToWorldDirection,
   mapSingleArrowKeyToWorldForce,
   resolveEffectiveMappingMode,
 } from "./movementMapping";
@@ -60,6 +61,26 @@ describe("movementMapping", () => {
     );
 
     expect(direction).toEqual([1, 0, 0]);
+  });
+
+  it("maps normalized touch vectors through the same camera-relative path", () => {
+    const direction = mapInputVectorToWorldDirection(
+      {
+        x: 0.75,
+        z: -0.75,
+      },
+      {
+        overrideMode: MOVEMENT_MAPPING_MODES.CAMERA,
+        cameraMode: CAMERA_CONFIG.MODES.BROADCAST_WIDE,
+        cameraState: {
+          position: [0, 18, 0],
+          target: [12, 0, 0],
+        },
+      }
+    );
+
+    expect(direction[0]).toBeCloseTo(Math.SQRT1_2, 5);
+    expect(direction[2]).toBeCloseTo(Math.SQRT1_2, 5);
   });
 
   it("falls back to world basis when camera planar direction is degenerate", () => {

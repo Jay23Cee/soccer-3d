@@ -1,71 +1,42 @@
-# Fix Plan
+# Post-Phase-2 Backlog
 
-## Severity-Grouped Checklist
+## Priority Order
+1. Protect the new runtime boundaries
+2. Expand validation coverage
+3. Remove confirmed legacy paths
+4. Reopen feature work under documented ownership rules
+5. Define release/deployment target
 
-### High
-- [ ] Fix goal-target/score ownership consistency for AI opponents.
-  - Files: `src/ai/opponentController.js`, `src/App.jsx`, related tests in `src/ai/opponentController.test.js` and `src/App.test.jsx`.
-  - Definition of done: Team Two-controlled shots can only credit Team Two when they score.
+## P0: Boundary Enforcement
+- Keep `docs/runtime-boundaries.md`, `docs/architecture.md`, `docs/responsibility-map.md`, and `SAFE_TO_EDIT.md` current.
+- Do not add new domain logic to `src/App.jsx`, `src/app/AppRoot.jsx`, or `src/SoccerBallModel.jsx`.
+- Do not let `src/app/useAppCoordinator.jsx` absorb behavior that already belongs in `src/app/coordinator/*`, `src/hooks/*`, or `src/ball/*`.
+- Keep the grouped test layout intact.
 
-- [ ] Isolate replay from live gameplay side effects.
-  - Files: `src/SoccerBallModel.jsx`.
-  - Definition of done: During replay, out-of-bounds reset and power-zone capture callbacks are suppressed.
+Definition of done:
+- docs match the current worktree
+- new changes land in named owners instead of broad hot paths
 
-- [ ] Reduce dev dependency security risk in lint stack.
-  - Files: `package.json`, `package-lock.json`.
-  - Definition of done: `npm audit --audit-level=high` is reduced or justified with pinned risk acceptance.
+## P1: Validation Coverage
+- Expand `tsconfig.json` include coverage beyond the current narrow UI-only list.
+- Keep PR CI at lint, typecheck, unit, build, and desktop smoke.
+- Keep the mainline full Playwright matrix stable.
+- Track any real flaky test and quarantine only with an explicit note in `docs/status.md`.
 
-### Medium
-- [ ] Handle shot event types explicitly (`shot`, `save`, `ball_pop`, etc.).
-  - Files: `src/App.jsx`, `src/SoccerBallModel.jsx`, `src/App.test.jsx`.
+## P2: Legacy Cleanup
+- Confirm delete/archive plan for `src/hooks/useOpponentAI.js`.
+- Confirm whether `src/logo.svg` is still dead.
+- Continue treating `build/` as legacy output only.
 
-- [ ] Deep-clone replay frame nested vectors.
-  - Files: `src/replay/ReplayDirector.js`, `src/replay/ReplayDirector.test.js`.
+## P3: Feature Reopen Rules
+- New feature work should land through the nearest named owner:
+  - coordinator slice hooks for assembly concerns
+  - behavior hooks for match/session/replay/input concerns
+  - `src/ball/*` for ball runtime concerns
+  - UI components for presentation only
+- If a feature does not clearly fit an owner, update `docs/runtime-boundaries.md` before landing it.
 
-- [ ] Reduce camera-state render churn.
-  - Files: `src/camera/CameraDirector.jsx`, `src/App.jsx`.
-
-- [ ] Memoize/stabilize geometry allocations.
-  - Files: `src/SoccerField.jsx`.
-
-- [ ] Add typecheck baseline for JS codebase.
-  - Files: `package.json`, new `tsconfig.json`.
-
-### Low
-- [ ] Map opponent `TRACK` mode to `"track"` animation state.
-  - Files: `src/App.jsx`.
-
-- [ ] Remove dead `Array.isArray(teamOneRoster)` branch.
-  - Files: `src/SoccerBallModel.jsx`.
-
-## Dependencies / Order of Operations
-1. Replay isolation fix first.
-- Prevents future debugging noise from replay mutating live state.
-
-2. AI goal-direction/score-ownership fix second.
-- Core gameplay correctness; update tests immediately after.
-
-3. Shot-event type normalization third.
-- Depends on clear event semantics from step 2.
-
-4. Replay clone hardening fourth.
-- Safe to apply once replay behavior baseline is stable.
-
-5. Performance fixes fifth.
-- Camera churn and geometry memoization should be profiled against corrected gameplay behavior.
-
-6. Tooling/typecheck/security hardening last in sprint.
-- Lower risk to gameplay, but important for future regression containment.
-
-## Quick Wins (<30 Minutes)
-- [ ] Add replay guard around out-of-bounds and power-zone callbacks in `src/SoccerBallModel.jsx`.
-- [ ] Change `handleShotEvent` to ignore `ball_pop` for shot stats in `src/App.jsx`.
-- [ ] Add explicit `OPPONENT_STATES.TRACK -> "track"` mapping in `src/App.jsx`.
-- [ ] Remove redundant array-type check in `src/SoccerBallModel.jsx`.
-
-## Validation Sequence Per PR
-1. `npm run lint`
-2. `npm test -- --run`
-3. `npm run build`
-4. `npm audit --omit=dev`
-5. `npm audit --audit-level=high` (for dependency-change PRs)
+## P4: Release Safety
+- Pick a real deployment target before adding CD.
+- Add a deploy/runbook doc once hosting, artifact contract, and environment strategy are defined.
+- Keep `dist/` as the canonical build artifact.

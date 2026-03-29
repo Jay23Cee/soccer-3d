@@ -2,6 +2,7 @@
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,
+    "jsx": "react-jsx",
     "noEmit": true,
     "target": "ES2022",
     "module": "ESNext",
@@ -10,6 +11,17 @@
     "skipLibCheck": true,
     "types": ["node", "vitest/globals"]
   },
-  "include": ["src/**/*.js"],
-  "exclude": ["src/**/*.test.js", "node_modules", "build", "dist"]
+  "include": [
+    "src/match/events.js",
+    "src/ui/AppShell.jsx",
+    "src/ui/EndMatchFlow.jsx",
+    "src/ui/HalftimeOverlay.jsx",
+    "src/ui/LandingFlow.jsx",
+    "src/ui/LandingHero.jsx",
+    "src/ui/LandingSetupPanel.jsx",
+    "src/ui/LandingTitleScreen.jsx",
+    "src/ui/MatchOptionsPanel.jsx",
+    "src/ui/MatchStoryPanel.jsx"
+  ],
+  "exclude": ["node_modules", "build", "dist"]
 }

@@ -5,6 +5,7 @@ export const GAME_STATES = {
   GOAL_SCORED: "goal_scored",
   KICKOFF: "kickoff",
   RESTART: "restart",
+  HALFTIME: "halftime",
   PAUSED: "paused",
   ENDED: "ended",
 };
@@ -81,6 +82,11 @@ export const KICKOFF_CONFIG = {
   SPOT_POSITION: [0, 0, 0],
   RECEIVER_OFFSET_Z: 8,
   POST_GOAL_DELAY_MS: 550,
+};
+
+export const HALFTIME_CONFIG = {
+  DURATION_MS: 4000,
+  SKIP_ENABLE_DELAY_MS: 250,
 };
 
 export const POWER_PLAY_CONFIG = {
@@ -377,6 +383,7 @@ export const CAMERA_CONFIG = {
     GOAL: "goal",
     SAVE: "save",
     REPLAY: "replay",
+    HALFTIME: "halftime",
     END_ORBIT: "end-orbit",
   },
   BASE_HEIGHT: 64,
@@ -420,6 +427,7 @@ export const CAMERA_CONFIG = {
     GOAL: 48,
     SAVE: 47,
     REPLAY: 42,
+    HALFTIME: 40,
     END_ORBIT: 40,
   },
 };

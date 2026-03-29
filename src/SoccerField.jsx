@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { memo, useEffect, useMemo, useRef } from "react";
 import { useBox, usePlane } from "@react-three/cannon";
 import { useTexture } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
@@ -33,15 +33,184 @@ function BoundaryWall({ position, args }) {
   return null;
 }
 
+const MemoBoundaryWall = memo(BoundaryWall);
+
+function StaticFieldSurface({
+  width,
+  length,
+  markingOffsetY,
+  trackShape,
+  fieldBoundaryGeometry,
+  laneBoundaryGeometries,
+  goalOuterBoxGeometry,
+  goalInnerBoxGeometry,
+  grassColor,
+  grassRoughness,
+  grassNormal,
+  laneOffsets,
+}) {
+  return (
+    <>
+      <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <shapeGeometry args={[trackShape]} />
+        <meshStandardMaterial
+          color={TRACK_CONFIG.COLOR}
+          emissive="#0f1230"
+          emissiveIntensity={0.36}
+          roughness={0.86}
+          metalness={0.12}
+        />
+      </mesh>
+
+      <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[width, length]} />
+        <meshStandardMaterial
+          map={grassColor}
+          roughnessMap={grassRoughness}
+          normalMap={grassNormal}
+          roughness={0.8}
+          emissive="#06222c"
+          emissiveIntensity={0.22}
+        />
+      </mesh>
+
+      <mesh position={[0, markingOffsetY - 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[11.2, 12.4, 64]} />
+        <meshBasicMaterial color="#22d3ee" transparent opacity={0.13} side={THREE.DoubleSide} />
+      </mesh>
+
+      <group>
+        <lineSegments position={[0, markingOffsetY + 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <edgesGeometry args={[fieldBoundaryGeometry]} />
+          <lineBasicMaterial
+            color={FIELD_BORDER_CONFIG.COLOR}
+            transparent
+            opacity={FIELD_BORDER_CONFIG.OPACITY}
+          />
+        </lineSegments>
+
+        {laneOffsets.map((offset, index) => (
+          <lineSegments
+            key={`track-lane-${index}`}
+            position={[0, markingOffsetY - 0.015, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+          >
+            <edgesGeometry args={[laneBoundaryGeometries[index]]} />
+            <lineBasicMaterial color={TRACK_CONFIG.LANE_COLOR} transparent opacity={0.46} />
+          </lineSegments>
+        ))}
+
+        <mesh position={[0, markingOffsetY, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[9.5, 10, 64]} />
+          <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} />
+        </mesh>
+
+        <mesh position={[0, markingOffsetY, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.5, 32]} />
+          <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} />
+        </mesh>
+
+        <mesh position={[0, markingOffsetY, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[width, 0.5]} />
+          <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} />
+        </mesh>
+
+        {[{ z: -75 }, { z: 75 }].map(({ z }, idx) => (
+          <group key={`goal-marking-${idx}`}>
+            <lineSegments position={[0, markingOffsetY, z]} rotation={[-Math.PI / 2, 0, 0]}>
+              <edgesGeometry args={[goalOuterBoxGeometry]} />
+              <lineBasicMaterial color="#ffffff" />
+            </lineSegments>
+
+            <lineSegments position={[0, markingOffsetY, z]} rotation={[-Math.PI / 2, 0, 0]}>
+              <edgesGeometry args={[goalInnerBoxGeometry]} />
+              <lineBasicMaterial color="#ffffff" />
+            </lineSegments>
+
+            <mesh position={[0, 0.4, z < 0 ? -68 : 68]} rotation={[-Math.PI / 2, 0, 0]}>
+              <circleGeometry args={[0.5, 32]} />
+              <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} />
+            </mesh>
+          </group>
+        ))}
+
+        {[-1, 1].map((x) =>
+          [-1, 1].map((z) => (
+            <mesh
+              key={`corner-${x}-${z}`}
+              position={[
+                x * (width / 2 - 0.5),
+                markingOffsetY,
+                z * (length / 2 - 0.5),
+              ]}
+              rotation={[-Math.PI / 2, 0, 0]}
+            >
+              <circleGeometry args={[1.5, 32, 0, Math.PI / 2]} />
+              <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} />
+            </mesh>
+          ))
+        )}
+      </group>
+    </>
+  );
+}
+
+const MemoStaticFieldSurface = memo(StaticFieldSurface);
+
+function PowerZoneVisual({ activePowerZone, markingOffsetY }) {
+  const powerZoneRef = useRef(null);
+  const powerZoneMaterialRef = useRef(null);
+
+  useFrame(({ clock }) => {
+    if (!activePowerZone || !powerZoneRef.current || !powerZoneMaterialRef.current) {
+      return;
+    }
+
+    const pulse = 1 + Math.sin(clock.elapsedTime * 5.5) * 0.1;
+    powerZoneRef.current.scale.set(pulse, pulse, pulse);
+    powerZoneMaterialRef.current.emissiveIntensity = 1.2 + Math.sin(clock.elapsedTime * 8) * 0.55;
+  });
+
+  if (!activePowerZone) {
+    return null;
+  }
+
+  return (
+    <group
+      ref={powerZoneRef}
+      position={[
+        activePowerZone.position[0],
+        markingOffsetY + 0.05,
+        activePowerZone.position[1],
+      ]}
+    >
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[activePowerZone.radius * 0.58, activePowerZone.radius, 60]} />
+        <meshStandardMaterial
+          ref={powerZoneMaterialRef}
+          color={activePowerZone.color}
+          emissive={activePowerZone.color}
+          emissiveIntensity={1}
+          transparent
+          opacity={0.72}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
+        <circleGeometry args={[activePowerZone.radius * 0.25, 40]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.45} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  );
+}
+
+const MemoPowerZoneVisual = memo(PowerZoneVisual);
+
 function SoccerField({ activePowerZone }) {
   const [grassColor, grassRoughness, grassNormal] = useTexture(GRASS_TEXTURES);
   const { WIDTH, LENGTH, MARKING_OFFSET_Y, BOUNDARY } = FIELD_CONFIG;
-  const powerZoneRef = useRef(null);
-  const powerZoneMaterialRef = useRef(null);
   const trackOuterHalfWidth = WIDTH / 2 + TRACK_CONFIG.WIDTH;
   const trackOuterHalfLength = LENGTH / 2 + TRACK_CONFIG.WIDTH;
-  const boundaryXLimit = trackOuterHalfWidth + 2;
-  const boundaryZLimit = trackOuterHalfLength + 2;
   const laneStep = TRACK_CONFIG.WIDTH / TRACK_CONFIG.LANE_COUNT;
   const laneOffsets = useMemo(
     () =>
@@ -76,6 +245,27 @@ function SoccerField({ activePowerZone }) {
   );
   const goalOuterBoxGeometry = useMemo(() => new THREE.PlaneGeometry(44, 18), []);
   const goalInnerBoxGeometry = useMemo(() => new THREE.PlaneGeometry(36, 6), []);
+  const boundaryWallConfigs = useMemo(
+    () => [
+      {
+        position: [0, BOUNDARY.HEIGHT / 2, trackOuterHalfLength + 2],
+        args: [trackOuterHalfWidth + 4, BOUNDARY.HEIGHT / 2, BOUNDARY.THICKNESS / 2],
+      },
+      {
+        position: [0, BOUNDARY.HEIGHT / 2, -(trackOuterHalfLength + 2)],
+        args: [trackOuterHalfWidth + 4, BOUNDARY.HEIGHT / 2, BOUNDARY.THICKNESS / 2],
+      },
+      {
+        position: [trackOuterHalfWidth + 2, BOUNDARY.HEIGHT / 2, 0],
+        args: [BOUNDARY.THICKNESS / 2, BOUNDARY.HEIGHT / 2, trackOuterHalfLength + 4],
+      },
+      {
+        position: [-(trackOuterHalfWidth + 2), BOUNDARY.HEIGHT / 2, 0],
+        args: [BOUNDARY.THICKNESS / 2, BOUNDARY.HEIGHT / 2, trackOuterHalfLength + 4],
+      },
+    ],
+    [BOUNDARY.HEIGHT, BOUNDARY.THICKNESS, trackOuterHalfLength, trackOuterHalfWidth]
+  );
 
   useEffect(
     () => () => {
@@ -101,163 +291,28 @@ function SoccerField({ activePowerZone }) {
     rotation: [-Math.PI / 2, 0, 0],
   }));
 
-  useFrame(({ clock }) => {
-    if (!activePowerZone || !powerZoneRef.current || !powerZoneMaterialRef.current) {
-      return;
-    }
-
-    const pulse = 1 + Math.sin(clock.elapsedTime * 5.5) * 0.1;
-    powerZoneRef.current.scale.set(pulse, pulse, pulse);
-    powerZoneMaterialRef.current.emissiveIntensity = 1.2 + Math.sin(clock.elapsedTime * 8) * 0.55;
-  });
-
   return (
     <>
-      <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <shapeGeometry args={[trackShape]} />
-        <meshStandardMaterial
-          color={TRACK_CONFIG.COLOR}
-          emissive="#0f1230"
-          emissiveIntensity={0.36}
-          roughness={0.86}
-          metalness={0.12}
-        />
-      </mesh>
-
-      <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[WIDTH, LENGTH]} />
-        <meshStandardMaterial
-          map={grassColor}
-          roughnessMap={grassRoughness}
-          normalMap={grassNormal}
-          roughness={0.8}
-          emissive="#06222c"
-          emissiveIntensity={0.22}
-        />
-      </mesh>
-
-      <mesh position={[0, MARKING_OFFSET_Y - 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[11.2, 12.4, 64]} />
-        <meshBasicMaterial color="#22d3ee" transparent opacity={0.13} side={THREE.DoubleSide} />
-      </mesh>
-
-      <group>
-        <lineSegments position={[0, MARKING_OFFSET_Y + 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <edgesGeometry args={[fieldBoundaryGeometry]} />
-          <lineBasicMaterial
-            color={FIELD_BORDER_CONFIG.COLOR}
-            transparent
-            opacity={FIELD_BORDER_CONFIG.OPACITY}
-          />
-        </lineSegments>
-
-        {laneOffsets.map((offset, index) => (
-          <lineSegments
-            key={`track-lane-${index}`}
-            position={[0, MARKING_OFFSET_Y - 0.015, 0]}
-            rotation={[-Math.PI / 2, 0, 0]}
-          >
-            <edgesGeometry args={[laneBoundaryGeometries[index]]} />
-            <lineBasicMaterial color={TRACK_CONFIG.LANE_COLOR} transparent opacity={0.46} />
-          </lineSegments>
-        ))}
-
-        <mesh position={[0, MARKING_OFFSET_Y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[9.5, 10, 64]} />
-          <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} />
-        </mesh>
-
-        <mesh position={[0, MARKING_OFFSET_Y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[0.5, 32]} />
-          <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} />
-        </mesh>
-
-        <mesh position={[0, MARKING_OFFSET_Y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[WIDTH, 0.5]} />
-          <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} />
-        </mesh>
-
-        {[{ z: -75 }, { z: 75 }].map(({ z }, idx) => (
-          <group key={`goal-marking-${idx}`}>
-            <lineSegments position={[0, MARKING_OFFSET_Y, z]} rotation={[-Math.PI / 2, 0, 0]}>
-              <edgesGeometry args={[goalOuterBoxGeometry]} />
-              <lineBasicMaterial color="#ffffff" />
-            </lineSegments>
-
-            <lineSegments position={[0, MARKING_OFFSET_Y, z]} rotation={[-Math.PI / 2, 0, 0]}>
-              <edgesGeometry args={[goalInnerBoxGeometry]} />
-              <lineBasicMaterial color="#ffffff" />
-            </lineSegments>
-
-            <mesh position={[0, 0.4, z < 0 ? -68 : 68]} rotation={[-Math.PI / 2, 0, 0]}>
-              <circleGeometry args={[0.5, 32]} />
-              <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} />
-            </mesh>
-          </group>
-        ))}
-
-        {[-1, 1].map((x) =>
-          [-1, 1].map((z) => (
-            <mesh
-              key={`corner-${x}-${z}`}
-              position={[
-                x * (WIDTH / 2 - 0.5),
-                MARKING_OFFSET_Y,
-                z * (LENGTH / 2 - 0.5),
-              ]}
-              rotation={[-Math.PI / 2, 0, 0]}
-            >
-              <circleGeometry args={[1.5, 32, 0, Math.PI / 2]} />
-              <meshBasicMaterial color="#ffffff" side={THREE.DoubleSide} />
-            </mesh>
-          ))
-        )}
-      </group>
-
-      {activePowerZone && (
-        <group
-          ref={powerZoneRef}
-          position={[
-            activePowerZone.position[0],
-            MARKING_OFFSET_Y + 0.05,
-            activePowerZone.position[1],
-          ]}
-        >
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[activePowerZone.radius * 0.58, activePowerZone.radius, 60]} />
-            <meshStandardMaterial
-              ref={powerZoneMaterialRef}
-              color={activePowerZone.color}
-              emissive={activePowerZone.color}
-              emissiveIntensity={1}
-              transparent
-              opacity={0.72}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
-            <circleGeometry args={[activePowerZone.radius * 0.25, 40]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.45} side={THREE.DoubleSide} />
-          </mesh>
-        </group>
-      )}
-
-      <BoundaryWall
-        position={[0, BOUNDARY.HEIGHT / 2, boundaryZLimit]}
-        args={[trackOuterHalfWidth + 4, BOUNDARY.HEIGHT / 2, BOUNDARY.THICKNESS / 2]}
+      <MemoStaticFieldSurface
+        width={WIDTH}
+        length={LENGTH}
+        markingOffsetY={MARKING_OFFSET_Y}
+        trackShape={trackShape}
+        fieldBoundaryGeometry={fieldBoundaryGeometry}
+        laneBoundaryGeometries={laneBoundaryGeometries}
+        goalOuterBoxGeometry={goalOuterBoxGeometry}
+        goalInnerBoxGeometry={goalInnerBoxGeometry}
+        grassColor={grassColor}
+        grassRoughness={grassRoughness}
+        grassNormal={grassNormal}
+        laneOffsets={laneOffsets}
       />
-      <BoundaryWall
-        position={[0, BOUNDARY.HEIGHT / 2, -boundaryZLimit]}
-        args={[trackOuterHalfWidth + 4, BOUNDARY.HEIGHT / 2, BOUNDARY.THICKNESS / 2]}
-      />
-      <BoundaryWall
-        position={[boundaryXLimit, BOUNDARY.HEIGHT / 2, 0]}
-        args={[BOUNDARY.THICKNESS / 2, BOUNDARY.HEIGHT / 2, trackOuterHalfLength + 4]}
-      />
-      <BoundaryWall
-        position={[-boundaryXLimit, BOUNDARY.HEIGHT / 2, 0]}
-        args={[BOUNDARY.THICKNESS / 2, BOUNDARY.HEIGHT / 2, trackOuterHalfLength + 4]}
-      />
+
+      <MemoPowerZoneVisual activePowerZone={activePowerZone} markingOffsetY={MARKING_OFFSET_Y} />
+
+      {boundaryWallConfigs.map((config, index) => (
+        <MemoBoundaryWall key={`boundary-wall-${index}`} position={config.position} args={config.args} />
+      ))}
     </>
   );
 }

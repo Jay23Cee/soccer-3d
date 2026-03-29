@@ -4,6 +4,30 @@ import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { BALL_BODY_NAME, GOAL_CONFIG } from "./config/gameConfig";
 
+const GOAL_ENTRY_ALIGNMENT_EPSILON = 0.001;
+
+function didBallEnterFromFieldSide(contactNormal, rotationY) {
+  if (!Array.isArray(contactNormal) || contactNormal.length < 3) {
+    return false;
+  }
+
+  const [normalX = 0, , normalZ = 0] = contactNormal;
+  const planarMagnitude = Math.hypot(normalX, normalZ);
+  if (planarMagnitude <= GOAL_ENTRY_ALIGNMENT_EPSILON) {
+    return false;
+  }
+
+  const entryDirectionX = -normalX / planarMagnitude;
+  const entryDirectionZ = -normalZ / planarMagnitude;
+  const fieldFacingX = Math.sin(rotationY);
+  const fieldFacingZ = Math.cos(rotationY);
+
+  return (
+    entryDirectionX * fieldFacingX + entryDirectionZ * fieldFacingZ >
+    GOAL_ENTRY_ALIGNMENT_EPSILON
+  );
+}
+
 function GoalNet({ position, scale, rotation, onGoal, goalId, goalSide, active }) {
   const { scene } = useGLTF("/goalnet.gltf");
   const triggerLockRef = useRef(0);
@@ -67,6 +91,10 @@ function GoalNet({ position, scale, rotation, onGoal, goalId, goalSide, active }
       const isBallBody =
         body?.name === BALL_BODY_NAME || body?.userData?.bodyType === BALL_BODY_NAME;
       if (!isBallBody) {
+        return;
+      }
+
+      if (!didBallEnterFromFieldSide(event.contact?.contactNormal, rotationY)) {
         return;
       }
 

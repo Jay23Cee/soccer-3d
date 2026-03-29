@@ -1,11 +1,18 @@
 import { useEffect, useRef } from "react";
+import { GAME_STATES } from "../config/gameConfig";
+import { getTeamAttackDirection } from "../match/teamDirections";
 
 export default function useGoalkeeperAI({
   enabled,
   ballSnapshot,
   difficulty,
   aiPaceMultiplier,
+  currentHalf,
+  gameState,
   goalkeeperConfig,
+  pendingRestart,
+  protectedPossessionTeamId,
+  teamAttackDirections,
   updateGoalkeeperController,
   setGoalkeeperState,
   setBallActionCommand,
@@ -13,10 +20,35 @@ export default function useGoalkeeperAI({
   nowMs,
 }) {
   const ballSnapshotRef = useRef(ballSnapshot);
+  const currentHalfRef = useRef(currentHalf);
+  const gameStateRef = useRef(gameState);
+  const pendingRestartRef = useRef(pendingRestart);
+  const protectedPossessionTeamIdRef = useRef(protectedPossessionTeamId);
+  const teamAttackDirectionsRef = useRef(teamAttackDirections);
 
   useEffect(() => {
     ballSnapshotRef.current = ballSnapshot;
   }, [ballSnapshot]);
+
+  useEffect(() => {
+    currentHalfRef.current = currentHalf;
+  }, [currentHalf]);
+
+  useEffect(() => {
+    gameStateRef.current = gameState;
+  }, [gameState]);
+
+  useEffect(() => {
+    pendingRestartRef.current = pendingRestart;
+  }, [pendingRestart]);
+
+  useEffect(() => {
+    protectedPossessionTeamIdRef.current = protectedPossessionTeamId;
+  }, [protectedPossessionTeamId]);
+
+  useEffect(() => {
+    teamAttackDirectionsRef.current = teamAttackDirections;
+  }, [teamAttackDirections]);
 
   useEffect(() => {
     if (!enabled) {
@@ -60,19 +92,34 @@ export default function useGoalkeeperAI({
           : nextTeamTwo.saveRequested || nextTeamTwo.distributionRequested
             ? nextTeamTwo
             : null;
+        const latestGameState = gameStateRef.current;
+        const latestPendingRestart = pendingRestartRef.current;
+        const restartActive =
+          latestPendingRestart &&
+          latestPendingRestart.status !== "completed" &&
+          latestPendingRestart.status !== "failed";
+        const commandSuppressed =
+          latestGameState !== GAME_STATES.IN_PLAY ||
+          Boolean(restartActive) ||
+          Boolean(protectedPossessionTeamIdRef.current);
 
-        if (distributingKeeper?.distributeImpulse) {
+        if (distributingKeeper?.distributeImpulse && !commandSuppressed) {
+          const latestCurrentHalf = currentHalfRef.current;
+          const targetDirection = getTeamAttackDirection(
+            teamAttackDirectionsRef.current,
+            distributingKeeper.teamId
+          );
           setBallActionCommand((currentCommand) =>
             currentCommand || {
-              id: `keeper-save-${distributingKeeper.teamId}-${now}`,
+              id: `keeper-save-${distributingKeeper.teamId}-h${latestCurrentHalf}-${now}`,
               actorId: distributingKeeper.playerId,
               teamId: distributingKeeper.teamId,
               type: "clear",
               targetPlayerId: null,
               targetPosition: [
-                distributingKeeper.teamId === "teamOne" ? 0 : 0,
                 0,
-                distributingKeeper.teamId === "teamOne" ? -18 : 18,
+                0,
+                targetDirection * 18,
               ],
               power: 1.15,
             }
@@ -91,11 +138,15 @@ export default function useGoalkeeperAI({
     aiPaceMultiplier,
     difficulty,
     enabled,
+    gameState,
     goalkeeperConfig.UPDATE_INTERVAL_MS,
     goalkeeperLastUpdateAtRef,
     nowMs,
+    pendingRestart,
+    protectedPossessionTeamId,
     setBallActionCommand,
     setGoalkeeperState,
+    teamAttackDirections,
     updateGoalkeeperController,
   ]);
 }

@@ -9,6 +9,7 @@ export const MATCH_EVENT_TYPES = Object.freeze({
   CORNER_KICK: "corner_kick",
   GOAL_KICK: "goal_kick",
   KEEPER_PUNT: "keeper_punt",
+  OFFSIDE: "offside",
   HALFTIME: "halftime",
   END: "end",
   POWER_PLAY: "power_play",
@@ -44,6 +45,8 @@ export function formatMatchEventLabel(event) {
       return `${event.teamName} goal kick`;
     case MATCH_EVENT_TYPES.KEEPER_PUNT:
       return `${event.teamName} keeper punt`;
+    case MATCH_EVENT_TYPES.OFFSIDE:
+      return `${event.teamName} offside restart`;
     default:
       return event.label || event.type;
   }

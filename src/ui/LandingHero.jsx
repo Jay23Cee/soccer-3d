@@ -1,11 +1,11 @@
 import React from "react";
 
-function LandingHero({ children, mode = "title" }) {
+function LandingHero({ appTitle = "Game", children, mode = "title" }) {
   return (
     <section
       className={`landing-screen is-${mode}`}
       data-testid="landing-hero"
-      aria-label="Goal Rush landing screen"
+      aria-label={`${appTitle} landing screen`}
     >
       {children}
     </section>

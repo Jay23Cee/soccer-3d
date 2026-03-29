@@ -1,4 +1,5 @@
 import { AI_CONFIG, DIFFICULTY_PRESETS, FIELD_CONFIG, TEAM_IDS } from "../config/gameConfig";
+import { getOffsideDecision } from "../match/rules/rulesEngine";
 
 export const OUTFIELD_STATES = {
   HOLD_SHAPE: "hold_shape",
@@ -68,6 +69,44 @@ function clampFieldPosition(position) {
 
 function attackDirectionFromGoal(targetGoal) {
   return targetGoal?.[2] >= 0 ? 1 : -1;
+}
+
+function getOpposingTeamId(teamId) {
+  return teamId === TEAM_IDS.TEAM_ONE ? TEAM_IDS.TEAM_TWO : TEAM_IDS.TEAM_ONE;
+}
+
+function buildDefendingPositions(opponents = []) {
+  return opponents
+    .map((opponent) => opponent.position || opponent.spawnPosition)
+    .filter(Array.isArray);
+}
+
+function isClearlyOffsidePassTarget({
+  actor,
+  actorState,
+  teammate,
+  opponents,
+  targetGoal,
+}) {
+  const teammatePosition = teammate.position || teammate.spawnPosition;
+  if (!Array.isArray(actorState?.position) || !Array.isArray(teammatePosition) || !targetGoal) {
+    return false;
+  }
+
+  return Boolean(
+    getOffsideDecision({
+      passSnapshot: {
+        actorId: actor.playerId,
+        teamId: actor.teamId,
+        opposingTeamId: getOpposingTeamId(actor.teamId),
+        targetPlayerId: teammate.playerId,
+        attackDirection: attackDirectionFromGoal(targetGoal),
+        ballPosition: actorState.position,
+        receiverPosition: teammatePosition,
+      },
+      defendingPositions: buildDefendingPositions(opponents),
+    })
+  );
 }
 
 function goalDistance(position, targetGoal) {
@@ -152,6 +191,18 @@ function choosePassTarget({
 
   teammates.forEach((teammate) => {
     const teammatePosition = teammate.position || teammate.spawnPosition;
+    if (
+      isClearlyOffsidePassTarget({
+        actor,
+        actorState,
+        teammate,
+        opponents,
+        targetGoal,
+      })
+    ) {
+      return;
+    }
+
     const passDistance = distance2D(actorState.position, teammatePosition);
     if (
       passDistance < AI_CONFIG.PASS_DISTANCE_MIN ||

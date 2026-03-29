@@ -59,6 +59,8 @@ function modeFov(mode) {
       return CAMERA_CONFIG.FOV.SAVE;
     case CAMERA_CONFIG.MODES.REPLAY:
       return CAMERA_CONFIG.FOV.REPLAY;
+    case CAMERA_CONFIG.MODES.HALFTIME:
+      return CAMERA_CONFIG.FOV.HALFTIME;
     case CAMERA_CONFIG.MODES.END_ORBIT:
       return CAMERA_CONFIG.FOV.END_ORBIT;
     default:
@@ -92,6 +94,8 @@ function getModeTarget(mode, focus, playersCenter, keepersCenter) {
       return [focus[0] * 0.9, 8, focus[2] * 0.86];
     case CAMERA_CONFIG.MODES.ATTACKING_THIRD:
       return [focus[0] * 0.72, 6, focus[2] * 0.7];
+    case CAMERA_CONFIG.MODES.HALFTIME:
+      return [0, 8, 0];
     case CAMERA_CONFIG.MODES.GOAL_LINE:
       return [focus[0] * 0.78 + playersCenter[0] * 0.22, 7, focus[2] * 0.86];
     default:
@@ -129,6 +133,8 @@ function getModeCameraPosition(mode, target, focus) {
     }
     case CAMERA_CONFIG.MODES.REPLAY:
       return [target[0] + 78, CAMERA_CONFIG.BASE_HEIGHT + 7, target[2] + 56];
+    case CAMERA_CONFIG.MODES.HALFTIME:
+      return [0, CAMERA_CONFIG.BASE_HEIGHT + 10, 118];
     default:
       return [focus[0] + 76, CAMERA_CONFIG.BASE_HEIGHT, focus[2] + CAMERA_CONFIG.BASE_DISTANCE];
   }
@@ -188,8 +194,22 @@ function introCamera(introProgress) {
   ];
 }
 
+function writeCameraTelemetry(cameraTelemetryRef, telemetryState) {
+  if (!cameraTelemetryRef) {
+    return;
+  }
+
+  cameraTelemetryRef.current = {
+    mode: telemetryState.mode,
+    position: [...telemetryState.position],
+    target: [...telemetryState.target],
+    fov: telemetryState.fov,
+  };
+}
+
 function CameraDirector({
   cameraRef,
+  cameraTelemetryRef,
   mode,
   ballPosition,
   playerPositions,
@@ -202,13 +222,11 @@ function CameraDirector({
   gameState,
   cameraNudge = [0, 0, 0],
   prefersReducedMotion = false,
-  onCameraStateChange,
 }) {
   const smoothedRef = useRef({
     position: [...INTRO_CONFIG.CAMERA_END],
     target: [0, 4, 0],
     fov: CAMERA_CONFIG.FOV.BROADCAST_WIDE,
-    lastEmitAtMs: 0,
   });
 
   const centers = useMemo(() => {
@@ -255,16 +273,12 @@ function CameraDirector({
       );
       camera.fov = smoothedRef.current.fov;
       camera.updateProjectionMatrix();
-
-      if (onCameraStateChange && nowMs - smoothedRef.current.lastEmitAtMs > 100) {
-        smoothedRef.current.lastEmitAtMs = nowMs;
-        onCameraStateChange({
-          mode: targetMode,
-          position: [...smoothedRef.current.position],
-          target: [...smoothedRef.current.target],
-          fov: smoothedRef.current.fov,
-        });
-      }
+      writeCameraTelemetry(cameraTelemetryRef, {
+        mode: targetMode,
+        position: smoothedRef.current.position,
+        target: smoothedRef.current.target,
+        fov: smoothedRef.current.fov,
+      });
       return;
     }
 
@@ -300,16 +314,12 @@ function CameraDirector({
       );
       camera.fov = smoothedRef.current.fov;
       camera.updateProjectionMatrix();
-
-      if (onCameraStateChange && nowMs - smoothedRef.current.lastEmitAtMs > 100) {
-        smoothedRef.current.lastEmitAtMs = nowMs;
-        onCameraStateChange({
-          mode: targetMode,
-          position: [...smoothedRef.current.position],
-          target: [...smoothedRef.current.target],
-          fov: smoothedRef.current.fov,
-        });
-      }
+      writeCameraTelemetry(cameraTelemetryRef, {
+        mode: targetMode,
+        position: smoothedRef.current.position,
+        target: smoothedRef.current.target,
+        fov: smoothedRef.current.fov,
+      });
       return;
     }
 
@@ -345,16 +355,12 @@ function CameraDirector({
       );
       camera.fov = smoothedRef.current.fov;
       camera.updateProjectionMatrix();
-
-      if (onCameraStateChange && nowMs - smoothedRef.current.lastEmitAtMs > 100) {
-        smoothedRef.current.lastEmitAtMs = nowMs;
-        onCameraStateChange({
-          mode: targetMode,
-          position: [...smoothedRef.current.position],
-          target: [...smoothedRef.current.target],
-          fov: smoothedRef.current.fov,
-        });
-      }
+      writeCameraTelemetry(cameraTelemetryRef, {
+        mode: targetMode,
+        position: smoothedRef.current.position,
+        target: smoothedRef.current.target,
+        fov: smoothedRef.current.fov,
+      });
       return;
     }
 
@@ -426,16 +432,12 @@ function CameraDirector({
     );
     camera.fov = smoothedRef.current.fov;
     camera.updateProjectionMatrix();
-
-    if (onCameraStateChange && nowMs - smoothedRef.current.lastEmitAtMs > 100) {
-      smoothedRef.current.lastEmitAtMs = nowMs;
-      onCameraStateChange({
-        mode: targetMode,
-        position: [...smoothedRef.current.position],
-        target: [...smoothedRef.current.target],
-        fov: smoothedRef.current.fov,
-      });
-    }
+    writeCameraTelemetry(cameraTelemetryRef, {
+      mode: targetMode,
+      position: smoothedRef.current.position,
+      target: smoothedRef.current.target,
+      fov: smoothedRef.current.fov,
+    });
   });
 
   return null;

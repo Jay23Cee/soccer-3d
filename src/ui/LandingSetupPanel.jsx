@@ -1,6 +1,7 @@
 import React from "react";
 
 function LandingSetupPanel({
+  allowBallControl = true,
   appTitle,
   statusLabel,
   teamOneName,
@@ -16,6 +17,7 @@ function LandingSetupPanel({
   controlTarget,
   controlTargets,
   controlFocusDescription,
+  isMobileLayout = false,
   onStartMatch,
   onBackToTitle,
   onSelectDifficulty,
@@ -24,8 +26,8 @@ function LandingSetupPanel({
   optionsPanel,
 }) {
   return (
-    <section className="landing-menu-shell">
-      <div className="landing-menu-panel">
+    <section className={`landing-menu-shell${isMobileLayout ? " is-mobile" : ""}`}>
+      <div className={`landing-menu-panel${isMobileLayout ? " is-mobile" : ""}`}>
         <div className="landing-menu-header">
           <div className="landing-menu-heading">
             <p className="landing-menu-kicker">{appTitle}</p>
@@ -119,18 +121,31 @@ function LandingSetupPanel({
                 Control Player
               </button>
 
-              <button
-                className={controlTarget === controlTargets.BALL ? "btn-primary" : "btn-ghost"}
-                onClick={() => onSelectControlTarget(controlTargets.BALL)}
-                type="button"
-                aria-pressed={controlTarget === controlTargets.BALL}
-              >
-                Control Ball
-              </button>
+              {allowBallControl ? (
+                <button
+                  className={controlTarget === controlTargets.BALL ? "btn-primary" : "btn-ghost"}
+                  onClick={() => onSelectControlTarget(controlTargets.BALL)}
+                  type="button"
+                  aria-pressed={controlTarget === controlTargets.BALL}
+                >
+                  Control Ball
+                </button>
+              ) : (
+                <p className="mobile-control-note">
+                  Mobile v1 is player-only. Ball control stays available in desktop mode.
+                </p>
+              )}
             </div>
           </section>
 
-          {optionsPanel}
+          {isMobileLayout ? (
+            <details className="landing-mobile-advanced">
+              <summary>Advanced settings</summary>
+              {optionsPanel}
+            </details>
+          ) : (
+            optionsPanel
+          )}
         </div>
 
         <div className="landing-menu-footer">

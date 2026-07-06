@@ -5,6 +5,7 @@ export const GAME_STATES = {
   GOAL_SCORED: "goal_scored",
   KICKOFF: "kickoff",
   RESTART: "restart",
+  HALFTIME: "halftime",
   PAUSED: "paused",
   ENDED: "ended",
 };
@@ -81,6 +82,11 @@ export const KICKOFF_CONFIG = {
   SPOT_POSITION: [0, 0, 0],
   RECEIVER_OFFSET_Z: 8,
   POST_GOAL_DELAY_MS: 550,
+};
+
+export const HALFTIME_CONFIG = {
+  DURATION_MS: 4000,
+  SKIP_ENABLE_DELAY_MS: 250,
 };
 
 export const POWER_PLAY_CONFIG = {
@@ -361,6 +367,21 @@ export const GOALKEEPER_CONFIG = {
   RESET_MS: 560,
 };
 
+const MOBILE_LANDSCAPE_CAMERA_FRAMING = Object.freeze({
+  "broadcast-wide": Object.freeze({
+    xOffset: 66,
+    y: 66,
+    zOffset: 86,
+    fov: 48,
+  }),
+  replay: Object.freeze({
+    xOffset: 58,
+    y: 65,
+    zOffset: 42,
+    fov: 38,
+  }),
+});
+
 export const CAMERA_CONFIG = {
   MODES: {
     LANDING_HERO: "landing-hero",
@@ -377,6 +398,7 @@ export const CAMERA_CONFIG = {
     GOAL: "goal",
     SAVE: "save",
     REPLAY: "replay",
+    HALFTIME: "halftime",
     END_ORBIT: "end-orbit",
   },
   BASE_HEIGHT: 64,
@@ -388,6 +410,7 @@ export const CAMERA_CONFIG = {
     FOV_REDUCTION: 5,
     MIN_FOV: 36,
   },
+  MOBILE_LANDSCAPE_FRAMING: MOBILE_LANDSCAPE_CAMERA_FRAMING,
   LANDING_HERO: {
     TARGET: [0, 8, 0],
     BASE_POSITION: [0, 27, 58],
@@ -420,6 +443,7 @@ export const CAMERA_CONFIG = {
     GOAL: 48,
     SAVE: 47,
     REPLAY: 42,
+    HALFTIME: 40,
     END_ORBIT: 40,
   },
 };

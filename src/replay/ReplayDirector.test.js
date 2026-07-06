@@ -83,16 +83,32 @@ describe("ReplayDirector", () => {
     const sharedBallPosition = [0, 1, 0];
     const sharedBallVelocity = [0, 0, -2];
     const sharedPlayerPosition = [1, 0, -1];
+    const sharedCameraTarget = [0.5, 0, -0.5];
+    const sharedBallImpact = {
+      contactPoint: [0.2, 0.3, 0.4],
+      trail: [{ offset: [0.1, 0.2, 0.3] }],
+    };
+    const sharedPlayerTracking = {
+      markers: [{ position: [2, 0, -2] }],
+    };
 
     director.pushFrame({
       timestampMs: 0,
       ball: {
         position: sharedBallPosition,
         velocity: sharedBallVelocity,
+        impact: sharedBallImpact,
       },
-      players: [{ playerId: "player_one", position: sharedPlayerPosition, rotation: [0, 0, 0] }],
+      players: [
+        {
+          playerId: "player_one",
+          position: sharedPlayerPosition,
+          rotation: [0, 0, 0],
+          tracking: sharedPlayerTracking,
+        },
+      ],
       keepers: [],
-      cameraTarget: [0, 0, 0],
+      cameraTarget: sharedCameraTarget,
     });
 
     director.armReplay({ type: "goal", id: "evt-clone" }, 34);
@@ -101,9 +117,20 @@ describe("ReplayDirector", () => {
       ball: {
         position: [0.2, 1, -0.5],
         velocity: [0, 0, -3],
+        impact: {
+          contactPoint: [0.4, 0.5, 0.6],
+          trail: [{ offset: [0.7, 0.8, 0.9] }],
+        },
       },
-      players: [{ playerId: "player_one", position: [1.1, 0, -1.2], rotation: [0, 0.2, 0] }],
-      keepers: [],
+      players: [
+        {
+          playerId: "player_one",
+          position: [1.1, 0, -1.2],
+          rotation: [0, 0.2, 0],
+          tracking: { markers: [{ position: [3, 0, -3] }] },
+        },
+      ],
+      keepers: [{ teamId: "teamTwo", position: [0, 0, 0], rotation: [0, 0, 0], stats: { hops: [1] } }],
       cameraTarget: [0.1, 0, -0.1],
     });
 
@@ -113,11 +140,19 @@ describe("ReplayDirector", () => {
     sharedBallPosition[2] = 999;
     sharedBallVelocity[0] = 999;
     sharedPlayerPosition[0] = 999;
+    sharedCameraTarget[0] = 999;
+    sharedBallImpact.contactPoint[1] = 999;
+    sharedBallImpact.trail[0].offset[0] = 999;
+    sharedPlayerTracking.markers[0].position[0] = 999;
 
     const firstFrame = director.getCurrentFrame();
     expect(firstFrame.ball.position[2]).not.toBe(999);
     expect(firstFrame.ball.velocity[0]).not.toBe(999);
     expect(firstFrame.players[0].position[0]).not.toBe(999);
+    expect(firstFrame.ball.impact.contactPoint[1]).not.toBe(999);
+    expect(firstFrame.ball.impact.trail[0].offset[0]).not.toBe(999);
+    expect(firstFrame.players[0].tracking.markers[0].position[0]).not.toBe(999);
+    expect(firstFrame.cameraTarget[0]).not.toBe(999);
   });
 
   test("archives goal clips and can replay them as highlights", () => {

@@ -34,6 +34,13 @@ vi.mock("@react-three/drei", () => ({
 
 import GoalNet from "./GoalNet";
 
+function createBallCollision(contactNormal) {
+  return {
+    body: { name: BALL_BODY_NAME },
+    contact: { contactNormal },
+  };
+}
+
 function triggerCollision(event) {
   const triggerConfig = triggerState.factory?.();
   triggerConfig?.onCollide?.(event);
@@ -53,7 +60,7 @@ describe("GoalNet", () => {
     vi.restoreAllMocks();
   });
 
-  it("fires onGoal for ball collisions and respects debounce lock", () => {
+  it("fires onGoal for front-side collisions and respects debounce lock", () => {
     const onGoal = vi.fn();
     let nowMs = 1000;
     vi.spyOn(performance, "now").mockImplementation(() => nowMs);
@@ -69,15 +76,56 @@ describe("GoalNet", () => {
       />
     );
 
-    triggerCollision({ body: { name: BALL_BODY_NAME } });
+    triggerCollision(createBallCollision([0, 0, -1]));
     nowMs += 100;
-    triggerCollision({ body: { name: BALL_BODY_NAME } });
+    triggerCollision(createBallCollision([0, 0, -1]));
     nowMs += GOAL_CONFIG.TRIGGER_DEBOUNCE_MS + 1;
-    triggerCollision({ body: { name: BALL_BODY_NAME } });
+    triggerCollision(createBallCollision([0, 0, -1]));
 
     expect(onGoal).toHaveBeenCalledTimes(2);
     expect(onGoal).toHaveBeenNthCalledWith(1, "negativeZ");
     expect(onGoal).toHaveBeenNthCalledWith(2, "negativeZ");
+  });
+
+  it("ignores backside entries on the negative-Z goal", () => {
+    const onGoal = vi.fn();
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+
+    render(
+      <GoalNet
+        position={[0, 0.5, -78]}
+        rotation={[0, 0, 0]}
+        scale={2}
+        goalId="teamOne"
+        active
+        onGoal={onGoal}
+      />
+    );
+
+    triggerCollision(createBallCollision([0, 0, 1]));
+
+    expect(onGoal).not.toHaveBeenCalled();
+  });
+
+  it("fires onGoal for front-side collisions on the positive-Z goal", () => {
+    const onGoal = vi.fn();
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+
+    render(
+      <GoalNet
+        position={[0, 0.5, 78]}
+        rotation={[0, Math.PI, 0]}
+        scale={2}
+        goalId="teamTwo"
+        active
+        onGoal={onGoal}
+      />
+    );
+
+    triggerCollision(createBallCollision([0, 0, 1]));
+
+    expect(onGoal).toHaveBeenCalledTimes(1);
+    expect(onGoal).toHaveBeenCalledWith("positiveZ");
   });
 
   it("ignores non-ball bodies and inactive goals", () => {
@@ -109,7 +157,7 @@ describe("GoalNet", () => {
       />
     );
 
-    triggerCollision({ body: { name: BALL_BODY_NAME } });
+    triggerCollision(createBallCollision([0, 0, 1]));
     expect(onGoal).not.toHaveBeenCalled();
   });
 });

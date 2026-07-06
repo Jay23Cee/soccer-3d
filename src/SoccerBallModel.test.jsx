@@ -730,6 +730,57 @@ describe("SoccerBallModel", () => {
     expect(bouncedVelocity[1]).toBeLessThan(1.2);
   });
 
+  it("recovers a loose stalled ball back into a legal in-bounds state", () => {
+    const farPlayers = [
+      {
+        playerId: "player_one",
+        teamId: "teamOne",
+        role: "striker",
+        position: [-20, 0, -20],
+        rotation: [0, 0, 0],
+      },
+      {
+        playerId: "player_two",
+        teamId: "teamOne",
+        role: "support",
+        position: [-26, 0, -16],
+        rotation: [0, 0, 0],
+      },
+      {
+        playerId: "opponent_one",
+        teamId: "teamTwo",
+        role: "striker",
+        position: [28, 0, -24],
+        rotation: [0, Math.PI, 0],
+      },
+    ];
+
+    position = [20, 1.05, 18];
+    velocity = [0, 0, 0];
+
+    render(
+      <SoccerBallModel
+        scale={1}
+        resetRef={{ current: null }}
+        kickoffRef={{ current: null }}
+        controlsEnabled={false}
+        playerControlsEnabled
+        players={farPlayers}
+        controlledPlayerId="player_one"
+      />
+    );
+
+    stepFrame();
+    api.position.set.mockClear();
+    api.velocity.set.mockClear();
+
+    nowValue += 1250;
+    stepFrame();
+
+    expect(api.position.set).toHaveBeenLastCalledWith(20, 1.02, 18);
+    expect(api.velocity.set).toHaveBeenLastCalledWith(0, 0, 0);
+  });
+
   it("stages a center kickoff and accepts the designated taker without prior possession", () => {
     const kickoffRef = { current: null };
     const onBallActionResolved = vi.fn();

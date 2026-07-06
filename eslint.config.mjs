@@ -33,6 +33,26 @@ export default [
     },
   },
   {
+    files: ["*.config.{js,mjs}", "eslint.config.mjs"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      globals: {
+        ...globals.node,
+      },
+    },
+    rules: {
+      "no-useless-assignment": "off",
+      "no-unused-vars": [
+        "warn",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^(React|_)",
+        },
+      ],
+    },
+  },
+  {
     files: ["src/**/*.test.{js,jsx}", "src/setupTests.js"],
     languageOptions: {
       globals: {

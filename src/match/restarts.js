@@ -18,6 +18,7 @@ export const RESTART_TYPES = Object.freeze({
   CORNER_KICK: "corner_kick",
   GOAL_KICK: "goal_kick",
   KEEPER_PUNT: "keeper_punt",
+  OFFSIDE_FREE_KICK: "offside_free_kick",
 });
 
 const RESTART_DELAY_MS = 320;
@@ -63,6 +64,12 @@ function resolveRestartReceiverPosition({ type, teamId, spotPosition, teamAttack
         0,
         spotPosition[2] - forwardDirection * 12,
       ]);
+    case RESTART_TYPES.OFFSIDE_FREE_KICK:
+      return clampFieldPosition([
+        spotPosition[0] * 0.3,
+        0,
+        spotPosition[2] - forwardDirection * 10,
+      ]);
     case RESTART_TYPES.KEEPER_PUNT:
       return clampFieldPosition([0, 0, spotPosition[2] + forwardDirection * 28]);
     case RESTART_TYPES.GOAL_KICK:
@@ -98,10 +105,26 @@ function resolveRestartSpotPosition({ type, position }) {
       ]);
     case RESTART_TYPES.GOAL_KICK:
       return [0, 0, sideZ * (FIELD_CONFIG.BOUNDARY.Z_LIMIT - GOAL_KICK_DEPTH)];
+    case RESTART_TYPES.OFFSIDE_FREE_KICK:
+      return clampFieldPosition([x, 0, z]);
     case RESTART_TYPES.KICKOFF:
     default:
       return [...KICKOFF_CONFIG.SPOT_POSITION];
   }
+}
+
+function distance2D(a, b) {
+  return Math.hypot(a[0] - b[0], a[2] - b[2]);
+}
+
+function selectNearestOutfieldPlayerId(teamPlayerIds, playerStates, spotPosition) {
+  return teamPlayerIds
+    .filter((playerId) => playerStates[playerId])
+    .map((playerId) => ({
+      playerId,
+      distance: distance2D(playerStates[playerId].position, spotPosition),
+    }))
+    .sort((left, right) => left.distance - right.distance)[0]?.playerId || teamPlayerIds[0];
 }
 
 export function createRestartSetup({
@@ -116,12 +139,15 @@ export function createRestartSetup({
   const playerStates = createPlayerStatesForAttackDirections(teamAttackDirections);
   const teamPlayerIds =
     teamId === TEAM_IDS.TEAM_ONE ? TEAM_ONE_PLAYER_IDS : TEAM_TWO_PLAYER_IDS;
-  const resolvedTakerId = takerId || teamPlayerIds[0];
-  const resolvedReceiverId = receiverId || teamPlayerIds[1] || resolvedTakerId;
+  const resolvedSpotPosition = resolveRestartSpotPosition({ type, position: spotPosition });
+  const resolvedTakerId =
+    takerId || selectNearestOutfieldPlayerId(teamPlayerIds, playerStates, resolvedSpotPosition);
+  const fallbackReceiverId =
+    teamPlayerIds.find((playerId) => playerId !== resolvedTakerId) || resolvedTakerId;
+  const resolvedReceiverId = receiverId || fallbackReceiverId;
   const facingRotation = rotationForAttackDirection(
     getTeamAttackDirection(teamAttackDirections, teamId)
   );
-  const resolvedSpotPosition = resolveRestartSpotPosition({ type, position: spotPosition });
   const resolvedReceiverPosition = receiverPosition
     ? clampFieldPosition(receiverPosition)
     : resolveRestartReceiverPosition({

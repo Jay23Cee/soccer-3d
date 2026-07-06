@@ -1,345 +1,280 @@
-# Soccer 3D Architecture and Flow Chart
+# Soccer 3D Runtime Architecture
 
-Last updated: 2026-02-22
+Last updated: 2026-03-28
 
-## Repo map
+## Baseline Scope
+- Canonical source: current worktree
+- Runtime type: client-only React SPA
+- Rendering: React 19, Vite, React Three Fiber, Drei
+- Physics: `@react-three/cannon`
+- Persistence: in-memory runtime state plus static assets under `public/`
+- External systems in repo: none for API, DB, auth, deploy target, or background jobs
 
-Top-level and key subfolders from the current repository:
+## Executive Summary
+Soccer 3D now boots through a thin `App` wrapper, a thin `AppRoot`, and a coordinator that has been reduced to assembly. The top-level runtime still enters through [src/app/useAppCoordinator.jsx](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/app/useAppCoordinator.jsx), but its internal responsibilities are now split across:
 
-```text
-soccer-3d/
-|- docs/
-|  |- ASSETS.md
-|  |- architecture.md
-|  |- status.md
-|- public/
-|  |- ball/
-|  |  |- scene.gltf
-|  |  |- scene.bin
-|  |  |- textures/*
-|  |- Grass001_2K-JPG/*
-|  |- goalnet.gltf
-|  |- scene.bin
-|  |- manifest.json
-|  |- robots.txt
-|- src/
-|  |- ai/
-|  |  |- opponentController.js
-|  |  |- goalkeeperController.js
-|  |- camera/
-|  |  |- CameraDirector.jsx
-|  |- config/
-|  |  |- gameConfig.js
-|  |- replay/
-|  |  |- ReplayDirector.js
-|  |- ui/
-|  |  |- MatchStoryPanel.jsx
-|  |- App.jsx
-|  |- main.jsx
-|  |- SoccerBallModel.jsx
-|  |- SoccerField.jsx
-|  |- GoalNet.jsx
-|  |- SoccerPlayer.jsx
-|- index.html
-|- package.json
-|- vite.config.js
-|- README.md
-```
+- [src/app/coordinator/useAppBootstrap.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/app/coordinator/useAppBootstrap.js)
+- [src/app/coordinator/useRuntimePreferences.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/app/coordinator/useRuntimePreferences.js)
+- [src/app/coordinator/useSceneEventHandlers.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/app/coordinator/useSceneEventHandlers.js)
+- [src/app/coordinator/useDerivedAppViewModel.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/app/coordinator/useDerivedAppViewModel.js)
 
-## Runtime stack summary
+The ball runtime has also been decomposed. [src/SoccerBallModel.jsx](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/SoccerBallModel.jsx) is now a thin scene shell over:
 
-| Layer | Evidence | Notes |
+- [src/ball/useBallPhysicsRuntime.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/ball/useBallPhysicsRuntime.js)
+- [src/ball/useBallCommandAdapter.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/ball/useBallCommandAdapter.js)
+- [src/ball/useBallRuleBridge.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/ball/useBallRuleBridge.js)
+
+The largest remaining risks are no longer “one giant file owns everything,” but “central seams still coordinate many modules.” The coordinator assembly hook, match session/reset flow, player controls, camera presentation, and ball physics runtime remain the hottest files to edit carefully.
+
+## Canonical Startup Path
+1. `index.html` defines `#root` and boot metadata.
+2. `src/main.jsx` mounts React Strict Mode.
+3. `src/App.jsx` returns `<AppRoot />`.
+4. `src/app/AppRoot.jsx` calls `useAppCoordinator()`.
+5. `useAppCoordinator()` assembles state, scene callbacks, runtime policy, and derived view models.
+6. `AppRoot` renders `AppShell`, `LandingFlow`, `MatchHud`, `MatchScene`, and `EndMatchFlow`.
+
+## Runtime Layers
+| Layer | Primary files | Responsibility |
 |---|---|---|
-| Build/dev server | `package.json`, `vite.config.js` | Vite (`vite`, `vite build`, `vite preview`). |
-| UI runtime | `package.json`, `src/main.jsx`, `src/App.jsx` | React 19 single-page app mounted at `#root`. |
-| 3D rendering | `package.json`, `src/App.jsx` | `@react-three/fiber` + `@react-three/drei` + `three`. |
-| Physics | `package.json`, `src/App.jsx`, `src/SoccerBallModel.jsx`, `src/GoalNet.jsx`, `src/SoccerField.jsx` | `@react-three/cannon` world with ball/body/colliders/triggers. |
-| AI | `src/ai/opponentController.js`, `src/ai/goalkeeperController.js`, `src/App.jsx` | In-memory controller updates on intervals. |
-| Replay | `src/replay/ReplayDirector.js`, `src/App.jsx` | Frame buffer, replay arming/playback/cooldown. |
-| Camera | `src/camera/CameraDirector.jsx`, `src/App.jsx` | Mode-based camera tracking and replay camera. |
-| Persistence/API/auth | repo-wide search + required paths audit | Not found in repo. |
+| Entry | `index.html`, `src/main.jsx`, `src/App.jsx` | Boot the SPA and mount React |
+| Root composition | `src/app/AppRoot.jsx` | Render top-level shell branches from coordinator output |
+| Coordinator assembly | `src/app/useAppCoordinator.jsx`, `src/app/coordinator/*` | Compose runtime state owners, callback bridges, preferences, and derived props |
+| Scene assembly | `src/ui/MatchScene.jsx`, `src/SoccerBallModel.jsx`, `src/GoalNet.jsx`, `src/SoccerField.jsx`, `src/SoccerPlayer.jsx`, `src/camera/CameraDirector.jsx` | Mount the 3D runtime and high-frequency scene presentation |
+| Ball runtime | `src/ball/*` | Own ball physics, command translation, and rule/replay callback seams |
+| Behavior hooks | `src/hooks/*` | Match flow, resets, input, replay, AI, rules, and runtime effects |
+| Domain modules | `src/ai/*`, `src/match/*`, `src/replay/*`, `src/runtime/*`, `src/input/*`, `src/audio/*` | Rules, controllers, replay buffering, runtime policy, input helpers, and audio |
+| UI shell | `src/ui/*` | Landing, HUD, halftime, end-match, and options presentation |
 
-Required path audit:
-- `README.md`: present
-- `package.json`: present
-- `next.config.*`: Not found in repo
-- `tsconfig.*`: Not found in repo
-- `prisma/schema.prisma`: Not found in repo
-- main entrypoints from Next conventions (`app/`, `pages/`, `pages/api/`): Not found in repo
-- deployment config (`Dockerfile`, `docker-compose`, `vercel.json`, `netlify.toml`): Not found in repo
+## State Ownership
+### Coordinator-owned top-level state
+[src/app/coordinator/useAppBootstrap.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/app/coordinator/useAppBootstrap.js) owns the main React state and long-lived refs for:
 
-## Route/request model
+- score, clock, half, intro state, restart state
+- runtime policy, quality mode, reduced motion, mobile settings
+- player state, keeper state, outfield AI state, replay state
+- command refs, replay refs, ball reset refs, kickoff refs, bridge refs
+- combo/power-play state and overlay/camera nudge state
 
-- Browser entrypoint is `index.html`, which loads `src/main.jsx`.
-- `src/main.jsx` mounts `<App />` into `#root`.
-- There is one runtime UI surface managed by `src/App.jsx`.
-- No client HTTP request code was found (`fetch`, axios, websocket, etc. not found in `src/`).
-- Request flow is therefore local browser -> React component tree -> in-memory game state and physics updates.
+### Coordinator-derived ownership slices
+- `useRuntimePreferences`: runtime-policy normalization, camera restrictions, mobile policy, and interaction-mode derived flags
+- `useSceneEventHandlers`: goal, kick, tackle, snapshot, halftime, full-time, and power-zone reaction callbacks
+- `useDerivedAppViewModel`: landing/HUD/scene/end-match view models and test snapshot shape
 
-## Primary user journeys
+### Focused behavior owners
+- `useMatchSession`: reset/start/restart flow and staged scenarios
+- `useRestartFlow`: kickoff, throw-in, goal kick, corner, offside, and keeper-punt staging
+- `useGameRules`: offside and out-of-bounds decisions before ball commands land
+- `usePlayerControls` / `useMobileControls`: input translation and command queueing
+- `useReplayPresentation`: replay and highlight sequencing
+- `useMatchEvents`: timeline, momentum, match event banners, and stat updates
+- `useTeamState`: active player, possession, attack direction, and goal assignment
 
-1. Start match and enter active play
-   - User clicks `Start Match` in `src/App.jsx`.
-   - App transitions `idle -> intro -> in_play`, resets entities, then kicks off ball.
-2. Control player/ball, pass, and shoot
-   - Keyboard input handlers in `src/App.jsx` and `src/SoccerBallModel.jsx`.
-   - Pass flow sets `passCommand` and transfers control to teammate.
-   - Shoot flow charges with `D`, releases impulse and emits shot events.
-3. Score goal and run replay
-   - Goal trigger in `src/GoalNet.jsx` calls `onGoal`.
-   - `src/App.jsx` updates score/momentum/timeline, arms replay, switches camera modes, resets ball after delay.
-4. AI and keeper interaction
-   - Opponent controller updates positions and can issue shot impulses.
-   - Keeper controller can issue save/distribute velocity commands.
+## Ball Runtime Ownership
+### Thin shell
+[src/SoccerBallModel.jsx](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/SoccerBallModel.jsx) now:
 
-## End-to-end flow narrative
+- loads the GLTF ball asset
+- applies material/shadow setup
+- binds the three ball runtime hooks together
+- renders the ball mesh
 
-### 1) Browser boot and app initialization
-1. `index.html` loads `/src/main.jsx`.
-2. `src/main.jsx` renders `src/App.jsx` in React Strict Mode.
-3. `src/App.jsx` creates game state, refs, replay director, AI states, and UI state.
+### Runtime seams
+- [src/ball/useBallPhysicsRuntime.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/ball/useBallPhysicsRuntime.js): Cannon body ownership, frame updates, possession-follow motion, release profiles, bounce handling, snapshots, and spatial claim logic
+- [src/ball/useBallCommandAdapter.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/ball/useBallCommandAdapter.js): shot-charge bridge, keyboard command translation, tackle handling, and ball-action command application
+- [src/ball/useBallRuleBridge.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/ball/useBallRuleBridge.js): possession, shot-charge, kick-release, tackle-resolution, shot-event, and snapshot callback seams
 
-### 2) Simulation loop and scene assembly
-1. `src/App.jsx` renders:
-   - Overlay/HUD controls and stats (`MatchStoryPanel`, score clock, controls).
-   - `<Canvas>` and `<Physics>` world.
-2. Scene composition includes:
-   - `src/SoccerField.jsx` (field mesh + static boundaries)
-   - `src/SoccerBallModel.jsx` (physics sphere, possession, shot/pass logic)
-   - `src/GoalNet.jsx` (goal body + trigger collider)
-   - `src/SoccerPlayer.jsx` (team players + keepers)
-3. `src/camera/CameraDirector.jsx` applies mode-driven camera transforms every frame.
+## Persistence And External Boundaries
+- Match runtime state is not persisted.
+- Replay history is buffered in memory via `ReplayDirector`.
+- Static assets load from `public/`.
+- There is no API client, backend, database, auth boundary, or deployment target in the repo.
+- `dist/` is the current build artifact; `build/` is legacy output only.
 
-### 3) Input -> state -> physics path
-1. `src/App.jsx` receives keyboard input for movement/sprint/pass/switch/replay skip.
-2. `src/SoccerBallModel.jsx` receives keyboard input for shot charge/release and ball-mode movement.
-3. App emits commands (`passCommand`, `externalBallCommand`) to ball model.
-4. Ball model applies impulses/velocities through Cannon API and emits callbacks:
-   - `onBallSnapshot`
-   - `onPossessionChange`
-   - `onShotEvent`
-   - `onKickRelease`
-5. App updates stats, timeline, camera mode, and replay buffer from those callbacks.
+## Test-Only Browser Interface
+`window.__SOCCER_TEST_API__` remains a gated E2E surface, not product runtime API.
 
-### 4) Goal and replay lifecycle
-1. Ball enters goal trigger (`src/GoalNet.jsx`) and passes debounce/ball-body checks.
-2. `onGoal` in `src/App.jsx`:
-   - increments score
-   - sets game state `goal_scored`
-   - emits timeline event
-   - updates momentum
-   - arms replay (`ReplayDirector.armReplay`)
-   - sets goal camera mode and visual pulses
-3. Replay tick loop (`~33ms`) in `src/App.jsx`:
-   - `ReplayDirector.update(nowMs)`
-   - reads current replay frame
-   - drives camera replay mode and replay HUD state
-4. Ball reset timer returns game to `in_play` unless match already ended.
+Exposure rules:
+1. `PUBLIC_GAME_CONFIG.features.enableE2ETestApi` must be enabled
+2. `window.__SOCCER_E2E__ === true`
 
-### 5) AI and keeper update loops
-1. Opponent loop runs at `AI_CONFIG.UPDATE_INTERVAL_MS`:
-   - calls `updateOpponentController(...)`
-   - updates opponent player positions/rotations
-   - can issue AI shot command to `SoccerBallModel`.
-2. Keeper loop runs at `GOALKEEPER_CONFIG.UPDATE_INTERVAL_MS`:
-   - calls `updateGoalkeeperController(...)`
-   - updates keeper states
-   - can issue save/distribute command to `SoccerBallModel`.
+Owner: [src/app/useSoccerTestApi.js](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/app/useSoccerTestApi.js)
 
-## High-level architecture diagram
+## Hot Files Vs Passive Files
+### Hot and dangerous
+- `src/app/useAppCoordinator.jsx`
+- `src/app/coordinator/useAppBootstrap.js`
+- `src/app/coordinator/useSceneEventHandlers.js`
+- `src/hooks/useMatchSession.js`
+- `src/hooks/usePlayerControls.js`
+- `src/ball/useBallPhysicsRuntime.js`
+- `src/ball/useBallCommandAdapter.js`
+- `src/camera/CameraDirector.jsx`
 
+### Important but mostly compositional/passive
+- `src/App.jsx`
+- `src/app/AppRoot.jsx`
+- `src/app/coordinator/useRuntimePreferences.js`
+- `src/app/coordinator/useDerivedAppViewModel.js`
+- `src/SoccerBallModel.jsx`
+- `src/ui/AppShell.jsx`
+
+## Diagram 1: System Context
 ```mermaid
 flowchart LR
-  subgraph BrowserUI["Browser/UI"]
-    A[index.html]
-    B[src/main.jsx]
-    C[src/App.jsx]
-    D[Overlay HUD + Controls]
-  end
+  User[Player / QA]
+  Browser[Browser SPA]
+  Entry[index.html + src/main.jsx]
+  Root[src/App.jsx + src/app/AppRoot.jsx]
+  Coord[src/app/useAppCoordinator.jsx]
+  CoordSlices[src/app/coordinator/*]
+  UI[src/ui/*]
+  Scene[src/ui/MatchScene.jsx]
+  BallShell[src/SoccerBallModel.jsx]
+  BallRuntime[src/ball/*]
+  Domain[src/hooks/* + src/ai/* + src/match/* + src/replay/*]
+  Assets[public/*]
+  TestApi[window.__SOCCER_TEST_API__]
+  NoBackend[[No API / DB / Auth / Deploy target]]
 
-  subgraph Runtime3D["3D / Physics Runtime"]
-    E[Canvas @react-three/fiber]
-    F[Physics @react-three/cannon]
-    G[src/SoccerField.jsx]
-    H[src/SoccerBallModel.jsx]
-    I[src/GoalNet.jsx]
-    J[src/SoccerPlayer.jsx]
-  end
-
-  subgraph Orchestration["Game Orchestration"]
-    K[Match state machine\nidle intro in_play goal paused ended]
-    L[Score clock stats timeline]
-    M[Power-play + combo system]
-    N[Input handlers\nArrow A S D Tab R]
-  end
-
-  subgraph AIReplayCamera["AI / Camera / Replay"]
-    O[src/ai/opponentController.js]
-    P[src/ai/goalkeeperController.js]
-    Q[src/camera/CameraDirector.jsx]
-    R[src/replay/ReplayDirector.js]
-  end
-
-  subgraph Assets["Static Assets"]
-    S[public/ball/*]
-    T[public/goalnet.gltf + scene.bin]
-    U[public/Grass001_2K-JPG/*]
-  end
-
-  V[[No API / DB / Auth layer\nNot found in repo]]
-
-  A --> B --> C
-  C --> D
-  D --> N --> K
-  C --> K --> L
-  K --> M
-
-  C --> E --> F
-  F --> G
-  F --> H
-  F --> I
-  C --> J
-
-  H -->|callbacks| K
-  I -->|onGoal| K
-
-  K --> O
-  K --> P
-  O -->|AI shot command| H
-  P -->|save/distribute command| H
-  K --> R
-  R -->|replay frame/state| C
-  K --> Q
-  Q -->|camera state updates| C
-
-  S --> H
-  T --> I
-  U --> G
-
-  C -. no network calls found .-> V
+  User --> Browser --> Entry --> Root --> Coord
+  Coord --> CoordSlices
+  Coord --> UI
+  Coord --> Scene --> BallShell --> BallRuntime
+  Coord --> Domain
+  Scene --> Assets
+  Browser -. gated E2E only .-> TestApi
+  Coord -. no network persistence .-> NoBackend
 ```
 
-## Sequence diagram (primary action)
-
-Primary action chosen from app behavior: `Start Match -> Player shot -> Goal -> Replay`.
-
+## Diagram 2: Startup Flow
 ```mermaid
-sequenceDiagram
-  actor User
-  participant UI as Overlay UI (src/App.jsx)
-  participant App as App State Machine (src/App.jsx)
-  participant Ball as SoccerBallModel.jsx
-  participant Phys as Physics/Cannon Body
-  participant Goal as GoalNet.jsx Trigger
-  participant Replay as ReplayDirector.js
-  participant Camera as CameraDirector.jsx
-  participant Story as MatchStoryPanel.jsx
-
-  User->>UI: Click Start Match
-  UI->>App: startMatch()
-  App->>App: reset scores/states, set intro
-  App->>Ball: resetRef.current()
-  App->>Ball: kickoffRef.current() after intro timeout or skip
-  App->>Camera: intro -> in_play camera mode
-
-  User->>Ball: Hold/Release D while possessing ball
-  Ball->>Ball: charge shot meter, queue kick request
-  Ball->>Phys: set velocity/apply impulse
-  Ball-->>App: onKickRelease + onShotEvent + onBallSnapshot
-  App->>Story: update shot stats + timeline event
-  App->>Replay: pushFrame(...) continuously
-
-  Phys->>Goal: Ball overlaps goal trigger collider
-  Goal-->>App: onGoal(goalId)
-  App->>App: score++, state=goal_scored, momentum update
-  App->>Story: append goal event/banner
-  App->>Replay: armReplay(goalEventId)
-  App->>Camera: set GOAL mode
-  App->>Ball: reset after BALL_RESET_DELAY_MS
-
-  loop replay tick (~33ms)
-    App->>Replay: update(nowMs)
-    Replay-->>App: replayState + currentFrame
-    App->>Camera: set REPLAY mode while playing
-    App->>Story: show replay progress text
-  end
-
-  App->>App: return to in_play when replay/cooldown ends
+flowchart TD
+  A[index.html] --> B[src/main.jsx]
+  B --> C[src/App.jsx]
+  C --> D[src/app/AppRoot.jsx]
+  D --> E[src/app/useAppCoordinator.jsx]
+  E --> F[src/app/coordinator/useAppBootstrap.js]
+  E --> G[src/app/coordinator/useRuntimePreferences.js]
+  E --> H[src/app/coordinator/useSceneEventHandlers.js]
+  E --> I[src/app/coordinator/useDerivedAppViewModel.js]
+  I --> J[src/ui/AppShell.jsx]
+  I --> K[src/ui/LandingFlow.jsx]
+  I --> L[src/ui/MatchHud.jsx]
+  I --> M[src/ui/MatchScene.jsx]
+  I --> N[src/ui/EndMatchFlow.jsx]
 ```
 
-## Flow callouts required by audit
-
-### Request flow (browser -> routes -> API -> DB/external)
-- Browser boot path exists: `index.html` -> `src/main.jsx` -> `src/App.jsx`.
-- API route layer: Not found in repo.
-- Database layer: Not found in repo.
-- External network request flow: Not found in repo.
-
-### Auth flow
-- Auth libraries or auth routes: Not found in repo.
-
-### Data model flow (Prisma models -> queries/mutations)
-- Prisma schema: Not found in repo.
-- DB models/queries/mutations: Not found in repo.
-- Runtime data model is in-memory React state and refs in `src/App.jsx` and component-local refs in `src/SoccerBallModel.jsx`.
-
-### Background jobs / webhooks
-- Job runner/queue/webhook handlers: Not found in repo.
-- Only browser timers/intervals are used for local loop updates.
-
-### Storage/media/email/third-party integrations
-- Media/assets are local static files under `public/`.
-- Third-party runtime packages are npm dependencies in `package.json`.
-- SaaS integrations (email/storage providers/analytics SDKs): Not found in repo.
-
-## Mermaid export
-
-Attempted in this environment:
-- `mmdc -V` -> command not recognized (`mmdc` is not installed).
-
-Install and render:
-
-```bash
-npm i -D @mermaid-js/mermaid-cli
-npx mmdc -i docs/architecture.md -o docs/architecture.png
-```
-
-If your renderer cannot parse markdown files directly, copy the primary architecture diagram into `docs/architecture.mmd` and run:
-
-```bash
-npx mmdc -i docs/architecture.mmd -o docs/architecture.png
-```
-
-Fallback `.mmd` content (primary diagram):
-
+## Diagram 3: User Interaction Flow
 ```mermaid
 flowchart LR
-  subgraph BrowserUI["Browser/UI"]
-    A[index.html]
-    B[src/main.jsx]
-    C[src/App.jsx]
-  end
-  subgraph Runtime3D["3D / Physics Runtime"]
-    E[Canvas]
-    F[Physics]
-    G[SoccerField]
-    H[SoccerBallModel]
-    I[GoalNet]
-    J[SoccerPlayer]
-  end
-  subgraph AIReplayCamera["AI / Camera / Replay"]
-    O[opponentController]
-    P[goalkeeperController]
-    Q[CameraDirector]
-    R[ReplayDirector]
-  end
-  C --> E --> F
-  F --> G
-  F --> H
-  F --> I
-  C --> J
-  C --> O
-  C --> P
-  C --> Q
-  C --> R
+  A[User input] --> B[Landing UI / desktop keys / mobile controls]
+  B --> C[usePlayerControls / useMobileControls / landing handlers]
+  C --> D[useGameRules / useRestartFlow / scene callbacks]
+  D --> E[src/ball/useBallCommandAdapter.js]
+  E --> F[src/ball/useBallPhysicsRuntime.js]
+  F --> G[src/ball/useBallRuleBridge.js]
+  G --> H[src/app/coordinator/useSceneEventHandlers.js]
+  H --> I[src/app/coordinator/useDerivedAppViewModel.js]
+  I --> J[HUD / scene re-render]
 ```
+
+## Diagram 4: State Ownership Flow
+```mermaid
+flowchart TD
+  A[useAppCoordinator] --> B[useAppBootstrap]
+  A --> C[useRuntimePreferences]
+  A --> D[useSceneEventHandlers]
+  A --> E[useDerivedAppViewModel]
+  B --> F[match/session refs]
+  B --> G[player / keeper / AI state]
+  B --> H[replay / command / runtime policy state]
+  A --> I[useMatchSession]
+  A --> J[useRestartFlow]
+  A --> K[useMatchEvents]
+  A --> L[useTeamState]
+  A --> M[useReplayPresentation]
+```
+
+## Diagram 5: Responsibility / Dependency Flow
+```mermaid
+flowchart TD
+  AppRoot[src/app/AppRoot.jsx] --> Coord[src/app/useAppCoordinator.jsx]
+  Coord --> Boot[src/app/coordinator/useAppBootstrap.js]
+  Coord --> Prefs[src/app/coordinator/useRuntimePreferences.js]
+  Coord --> SceneHandlers[src/app/coordinator/useSceneEventHandlers.js]
+  Coord --> ViewModel[src/app/coordinator/useDerivedAppViewModel.js]
+
+  Coord --> Session[useMatchSession]
+  Coord --> Rules[useGameRules]
+  Coord --> Team[useTeamState]
+  Coord --> Replay[useReplayPresentation]
+  Coord --> PlayerInput[usePlayerControls]
+  Coord --> MobileInput[useMobileControls]
+
+  ViewModel --> Hud[src/ui/MatchHud.jsx]
+  ViewModel --> Landing[src/ui/LandingFlow.jsx]
+  ViewModel --> Scene[src/ui/MatchScene.jsx]
+  ViewModel --> End[src/ui/EndMatchFlow.jsx]
+
+  Scene --> BallShell[src/SoccerBallModel.jsx]
+  BallShell --> Physics[src/ball/useBallPhysicsRuntime.js]
+  BallShell --> Commands[src/ball/useBallCommandAdapter.js]
+  BallShell --> RuleBridge[src/ball/useBallRuleBridge.js]
+```
+
+## Runtime Narratives
+### Startup to idle shell
+1. `AppRoot` asks the coordinator for a full runtime view model.
+2. `useAppBootstrap` creates the top-level state and refs.
+3. `useRuntimePreferences` normalizes mobile/desktop constraints.
+4. `useDerivedAppViewModel` assembles landing, HUD, scene, and shell props.
+5. The landing branch renders until match start.
+
+### Match start to in-play
+1. Landing UI calls `handleLandingStartMatch`.
+2. `useMatchSession` resets runtime state and starts intro flow.
+3. `useRestartFlow` stages kickoff.
+4. `MatchScene` mounts the ball, player, field, goal, and camera runtime.
+
+### Scene command to state update
+1. Desktop or mobile input queues a command.
+2. `useBallCommandAdapter` translates the command into ball actions.
+3. `useBallPhysicsRuntime` applies movement, possession, or release behavior.
+4. `useBallRuleBridge` emits snapshots, possession changes, shot events, or tackle results.
+5. `useSceneEventHandlers` updates top-level match state.
+6. `useDerivedAppViewModel` reshapes state into UI props.
+
+### Goal to replay to presentation
+1. `GoalNet` reports a goal.
+2. `useSceneEventHandlers` updates score and arms replay.
+3. `ReplayDirector` buffers and plays the goal sequence.
+4. Runtime preferences force replay/full-time camera modes when needed.
+5. End-match presentation and archived highlight playback reuse the same replay path.
+
+## Test Surface Layout
+- Unit/integration harness: [src/AppTestHarness.jsx](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/AppTestHarness.jsx)
+- Behavior-grouped unit suites:
+  - [src/tests/app-flow/app-flow.test.jsx](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/tests/app-flow/app-flow.test.jsx)
+  - [src/tests/match-session/match-session.test.jsx](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/tests/match-session/match-session.test.jsx)
+  - [src/tests/player-controls/player-controls.test.jsx](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/tests/player-controls/player-controls.test.jsx)
+  - [src/tests/camera/camera.test.jsx](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/tests/camera/camera.test.jsx)
+  - [src/tests/ball-runtime/ball-runtime.test.jsx](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/src/tests/ball-runtime/ball-runtime.test.jsx)
+- E2E harness: [e2e/matchFlowHarness.ts](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/e2e/matchFlowHarness.ts)
+- Behavior-grouped E2E suites:
+  - [e2e/smoke/smoke.spec.ts](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/e2e/smoke/smoke.spec.ts)
+  - [e2e/match-flow/match-flow.spec.ts](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/e2e/match-flow/match-flow.spec.ts)
+  - [e2e/mobile-shell/mobile-shell.spec.ts](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/e2e/mobile-shell/mobile-shell.spec.ts)
+  - [e2e/replay/replay.spec.ts](C:/Users/jayce/Desktop/JC/Code/R3F/soccer-3d/e2e/replay/replay.spec.ts)
+
+## Current Risk Register
+- `useAppCoordinator` is smaller, but it still coordinates many hot hooks and remains a high-change surface.
+- `useBallPhysicsRuntime` is now the primary high-risk ball owner because it contains frame-step and possession logic.
+- `MatchScene` and `CameraDirector` remain high-frequency composition points.
+- Typecheck coverage is still intentionally narrow and does not yet validate the full runtime tree.
+
+## Supporting Docs
+- `README.md`
+- `docs/runtime-boundaries.md`
+- `docs/responsibility-map.md`
+- `SAFE_TO_EDIT.md`

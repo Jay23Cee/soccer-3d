@@ -8,17 +8,41 @@ function cloneVector(vector, fallback = [0, 0, 0]) {
   return [...vector];
 }
 
+function isPlainObject(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function cloneReplayValue(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneReplayValue(item));
+  }
+
+  if (isPlainObject(value)) {
+    return Object.entries(value).reduce((result, [key, nextValue]) => {
+      result[key] = cloneReplayValue(nextValue);
+      return result;
+    }, {});
+  }
+
+  return value;
+}
+
 function cloneEntity(entity) {
   if (!entity) {
     return null;
   }
 
-  return {
+  return cloneReplayValue({
     ...entity,
     position: cloneVector(entity.position),
     rotation: cloneVector(entity.rotation),
     velocity: cloneVector(entity.velocity),
-  };
+  });
 }
 
 function cloneFrame(frame) {

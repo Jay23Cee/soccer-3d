@@ -53,6 +53,31 @@ function buildTeamPlayers({ roster, currentStates, teamId }) {
     });
 }
 
+function buildFallbackBallSnapshot({ currentStates, nowMs, possessionState, roster }) {
+  if (!possessionState?.playerId || !possessionState?.teamId) {
+    return null;
+  }
+
+  const carrierProfile = roster.find((candidate) => candidate.playerId === possessionState.playerId);
+  const carrierState = currentStates[possessionState.playerId];
+  const carrierPosition = carrierState?.position || carrierProfile?.spawnPosition;
+
+  if (!Array.isArray(carrierPosition)) {
+    return null;
+  }
+
+  return {
+    timestampMs: nowMs,
+    position: [...carrierPosition],
+    velocity: [0, 0, 0],
+    mode: "attached",
+    possession: {
+      teamId: possessionState.teamId,
+      playerId: possessionState.playerId,
+    },
+  };
+}
+
 function deriveSupportRunnerId({ teamPlayers, carrierId, targetGoal }) {
   if (!carrierId || teamPlayers.length <= 1) {
     return null;
@@ -118,7 +143,8 @@ function deriveTeamContext({
       : null;
   const contestAnchor = opponentCarrier?.position || ballPosition;
   const defendersByDistance = [...teamPlayers].sort(
-    (left, right) => distance2D(left.position, contestAnchor) - distance2D(right.position, contestAnchor)
+    (left, right) =>
+      distance2D(left.position, contestAnchor) - distance2D(right.position, contestAnchor)
   );
 
   return {
@@ -144,10 +170,173 @@ function deriveTeamContext({
   };
 }
 
+function computeOutfieldAiTick({
+  activePlayerId,
+  aiPaceMultiplier,
+  createInitialOutfieldAiState,
+  currentAiStates,
+  currentStates,
+  difficulty,
+  deltaSeconds,
+  now,
+  possessionState,
+  protectedPossessionTeamId,
+  roster,
+  teamAttackMemoryRef,
+  teamGoalTargets,
+  updateOutfieldController,
+  ballSnapshot,
+}) {
+  const nextAiStates = {};
+  const nextPlayerStateUpdates = {};
+  let pendingAction = null;
+  let hasPlayerChanges = false;
+  const teamIds = [...new Set(roster.map((player) => player.teamId))];
+  const teamContexts = teamIds.reduce((contexts, teamId) => {
+    contexts[teamId] = deriveTeamContext({
+      teamId,
+      roster,
+      currentStates,
+      possessionState,
+      protectedPossessionTeamId,
+      ballSnapshot,
+      teamGoalTargets,
+      nowMs: now,
+      teamAttackMemoryRef,
+    });
+    return contexts;
+  }, {});
+  const nextActionLocksByTeam = teamIds.reduce((locksByTeam, teamId) => {
+    locksByTeam[teamId] = { ...(teamContexts[teamId]?.actionLocks || {}) };
+    return locksByTeam;
+  }, {});
+
+  roster.forEach((actor) => {
+    const currentPlayerState = currentStates[actor.playerId];
+    const currentAiState =
+      currentAiStates[actor.playerId] ||
+      currentPlayerState?.aiState ||
+      createInitialOutfieldAiState(actor.spawnPosition);
+    if (!currentPlayerState) {
+      nextAiStates[actor.playerId] = createInitialOutfieldAiState(actor.spawnPosition);
+      delete nextActionLocksByTeam[actor.teamId]?.[actor.playerId];
+      return;
+    }
+
+    const isControlledPlayer = actor.playerId === activePlayerId;
+    if (isControlledPlayer && actor.teamId === "teamOne") {
+      nextAiStates[actor.playerId] = {
+        ...currentAiState,
+        mode: "hold_shape",
+        assignment: null,
+        targetPosition: [...currentPlayerState.position],
+        homePosition: [...actor.spawnPosition],
+        actionLock: null,
+      };
+      delete nextActionLocksByTeam[actor.teamId]?.[actor.playerId];
+      return;
+    }
+
+    const teammates = roster
+      .filter(
+        (candidate) => candidate.teamId === actor.teamId && candidate.playerId !== actor.playerId
+      )
+      .map((candidate) => ({
+        ...candidate,
+        ...(currentStates[candidate.playerId] || {}),
+        position: currentStates[candidate.playerId]?.position || candidate.spawnPosition,
+        rotation: currentStates[candidate.playerId]?.rotation || candidate.spawnRotation,
+      }));
+    const opponents = roster
+      .filter((candidate) => candidate.teamId !== actor.teamId)
+      .map((candidate) => ({
+        ...candidate,
+        ...(currentStates[candidate.playerId] || {}),
+        position: currentStates[candidate.playerId]?.position || candidate.spawnPosition,
+        rotation: currentStates[candidate.playerId]?.rotation || candidate.spawnRotation,
+      }));
+
+    const nextAiState = updateOutfieldController({
+      nowMs: now,
+      deltaSeconds,
+      difficulty,
+      aiPaceMultiplier,
+      actor,
+      playerState: currentPlayerState,
+      aiState: currentAiState,
+      teammates,
+      opponents,
+      ballSnapshot,
+      possessionState,
+      targetGoal: teamGoalTargets[actor.teamId],
+      ownGoal:
+        actor.teamId === "teamOne" ? teamGoalTargets.teamTwo : teamGoalTargets.teamOne,
+      teamContext: teamContexts[actor.teamId],
+      isControlledPlayer,
+    });
+
+    nextAiStates[actor.playerId] = nextAiState;
+
+    if (!pendingAction && nextAiState.actionCommand) {
+      pendingAction = nextAiState.actionCommand;
+    }
+
+    if (nextAiState.actionLock) {
+      nextActionLocksByTeam[actor.teamId][actor.playerId] = nextAiState.actionLock;
+    } else {
+      delete nextActionLocksByTeam[actor.teamId][actor.playerId];
+    }
+
+    const nextPosition = nextAiState.nextPosition || currentPlayerState.position;
+    const nextRotation = nextAiState.nextRotation || currentPlayerState.rotation;
+    const positionChanged =
+      Math.abs(nextPosition[0] - currentPlayerState.position[0]) > 0.0001 ||
+      Math.abs(nextPosition[2] - currentPlayerState.position[2]) > 0.0001;
+    const rotationChanged =
+      Math.abs(nextRotation[1] - currentPlayerState.rotation[1]) > 0.0001;
+    const aiChanged =
+      currentAiState?.mode !== nextAiState.mode ||
+      currentAiState?.assignment !== nextAiState.assignment ||
+      currentAiState?.targetPlayerId !== nextAiState.targetPlayerId ||
+      currentAiState?.phase !== nextAiState.phase;
+
+    if (!positionChanged && !rotationChanged && !aiChanged) {
+      return;
+    }
+
+    hasPlayerChanges = true;
+    nextPlayerStateUpdates[actor.playerId] = {
+      ...currentPlayerState,
+      position: nextPosition,
+      rotation: nextRotation,
+      aiState: nextAiState,
+    };
+  });
+
+  const nextTeamAttackMemory = teamIds.reduce((memoryByTeam, teamId) => {
+    memoryByTeam[teamId] = {
+      possessionStartMs: teamContexts[teamId]?.possessionStartMs || null,
+      ballZone: teamContexts[teamId]?.ballZone || BALL_ZONES.MIDFIELD,
+      actionLocks: nextActionLocksByTeam[teamId] || {},
+    };
+    return memoryByTeam;
+  }, {});
+
+  return {
+    hasPlayerChanges,
+    nextAiStates,
+    nextPlayerStateUpdates,
+    nextTeamAttackMemory,
+    pendingAction,
+  };
+}
+
 export default function useOutfieldAI({
   enabled,
   ballSnapshot,
+  outfieldAiStates,
   possessionState,
+  playerStates,
   protectedPossessionTeamId = null,
   difficulty,
   aiPaceMultiplier,
@@ -157,28 +346,31 @@ export default function useOutfieldAI({
   teamGoalTargets,
   createInitialOutfieldAiState,
   updateOutfieldController,
+  queueBallActionCommand,
   setPlayerStates,
   setOutfieldAiStates,
-  setBallActionCommand,
   aiLastUpdateAtRef,
   nowMs,
   teamAttackMemoryRef,
 }) {
+  const activePlayerIdRef = useRef(activePlayerId);
   const ballSnapshotRef = useRef(ballSnapshot);
+  const outfieldAiStatesRef = useRef(outfieldAiStates);
+  const playerStatesRef = useRef(playerStates);
   const possessionStateRef = useRef(possessionState);
   const protectedPossessionTeamIdRef = useRef(protectedPossessionTeamId);
-
-  useEffect(() => {
-    ballSnapshotRef.current = ballSnapshot;
-  }, [ballSnapshot]);
-
-  useEffect(() => {
-    possessionStateRef.current = possessionState;
-  }, [possessionState]);
-
-  useEffect(() => {
-    protectedPossessionTeamIdRef.current = protectedPossessionTeamId;
-  }, [protectedPossessionTeamId]);
+  const queueBallActionCommandRef = useRef(queueBallActionCommand);
+  const rosterRef = useRef(roster);
+  const teamGoalTargetsRef = useRef(teamGoalTargets);
+  activePlayerIdRef.current = activePlayerId;
+  ballSnapshotRef.current = ballSnapshot;
+  outfieldAiStatesRef.current = outfieldAiStates;
+  playerStatesRef.current = playerStates;
+  possessionStateRef.current = possessionState;
+  protectedPossessionTeamIdRef.current = protectedPossessionTeamId;
+  queueBallActionCommandRef.current = queueBallActionCommand;
+  rosterRef.current = roster;
+  teamGoalTargetsRef.current = teamGoalTargets;
 
   useEffect(() => {
     if (!enabled) {
@@ -186,171 +378,117 @@ export default function useOutfieldAI({
     }
 
     const timer = setInterval(() => {
+      const latestActivePlayerId = activePlayerIdRef.current;
       const latestBallSnapshot = ballSnapshotRef.current;
+      const latestOutfieldAiStates = outfieldAiStatesRef.current;
+      const latestPlayerStates = playerStatesRef.current;
       const latestPossessionState = possessionStateRef.current;
       const latestProtectedPossessionTeamId = protectedPossessionTeamIdRef.current;
+      const latestRoster = rosterRef.current;
+      const latestTeamGoalTargets = teamGoalTargetsRef.current;
 
-      if (!latestBallSnapshot) {
+      if (!latestPlayerStates) {
         return;
       }
 
       const now = nowMs();
+      const liveBallSnapshot =
+        latestBallSnapshot ||
+        buildFallbackBallSnapshot({
+          currentStates: latestPlayerStates,
+          nowMs: now,
+          possessionState: latestPossessionState,
+          roster: latestRoster,
+        });
+
+      if (!liveBallSnapshot) {
+        return;
+      }
+
       const deltaSeconds =
         aiLastUpdateAtRef.current > 0
           ? Math.max(0.01, (now - aiLastUpdateAtRef.current) / 1000)
           : aiConfig.UPDATE_INTERVAL_MS / 1000;
       aiLastUpdateAtRef.current = now;
 
-      setPlayerStates((currentStates) => {
-        const nextAiStates = {};
-        let nextStates = currentStates;
-        let hasChanges = false;
-        let pendingAction = null;
-        const teamIds = [...new Set(roster.map((player) => player.teamId))];
-        const teamContexts = teamIds.reduce((contexts, teamId) => {
-          contexts[teamId] = deriveTeamContext({
-            teamId,
-            roster,
-            currentStates,
-            possessionState: latestPossessionState,
-            protectedPossessionTeamId: latestProtectedPossessionTeamId,
-            ballSnapshot: latestBallSnapshot,
-            teamGoalTargets,
-            nowMs: now,
-            teamAttackMemoryRef,
-          });
-          return contexts;
-        }, {});
-        const nextActionLocksByTeam = teamIds.reduce((locksByTeam, teamId) => {
-          locksByTeam[teamId] = { ...(teamContexts[teamId]?.actionLocks || {}) };
-          return locksByTeam;
-        }, {});
-
-        roster.forEach((actor) => {
-          const currentPlayerState = currentStates[actor.playerId];
-          if (!currentPlayerState) {
-            nextAiStates[actor.playerId] = createInitialOutfieldAiState(actor.spawnPosition);
-            delete nextActionLocksByTeam[actor.teamId]?.[actor.playerId];
-            return;
-          }
-
-          const isControlledPlayer = actor.playerId === activePlayerId;
-          if (isControlledPlayer && actor.teamId === "teamOne") {
-            nextAiStates[actor.playerId] = {
-              ...(currentPlayerState.aiState || createInitialOutfieldAiState(actor.spawnPosition)),
-              mode: "hold_shape",
-              assignment: null,
-              targetPosition: [...currentPlayerState.position],
-              homePosition: [...actor.spawnPosition],
-              actionLock: null,
-            };
-            delete nextActionLocksByTeam[actor.teamId]?.[actor.playerId];
-            return;
-          }
-
-          const teammates = roster
-            .filter(
-              (candidate) =>
-                candidate.teamId === actor.teamId && candidate.playerId !== actor.playerId
-            )
-            .map((candidate) => ({
-              ...candidate,
-              ...(currentStates[candidate.playerId] || {}),
-              position: currentStates[candidate.playerId]?.position || candidate.spawnPosition,
-              rotation: currentStates[candidate.playerId]?.rotation || candidate.spawnRotation,
-            }));
-          const opponents = roster
-            .filter((candidate) => candidate.teamId !== actor.teamId)
-            .map((candidate) => ({
-              ...candidate,
-              ...(currentStates[candidate.playerId] || {}),
-              position: currentStates[candidate.playerId]?.position || candidate.spawnPosition,
-              rotation: currentStates[candidate.playerId]?.rotation || candidate.spawnRotation,
-            }));
-
-          const nextAiState = updateOutfieldController({
-            nowMs: now,
-            deltaSeconds,
-            difficulty,
-            aiPaceMultiplier,
-            actor,
-            playerState: currentPlayerState,
-            aiState: currentPlayerState.aiState || currentStates[actor.playerId]?.aiState,
-            teammates,
-            opponents,
-            ballSnapshot: latestBallSnapshot,
-            possessionState: latestPossessionState,
-            targetGoal: teamGoalTargets[actor.teamId],
-            ownGoal:
-              actor.teamId === "teamOne"
-                ? teamGoalTargets.teamTwo
-                : teamGoalTargets.teamOne,
-            teamContext: teamContexts[actor.teamId],
-            isControlledPlayer,
-          });
-
-          nextAiStates[actor.playerId] = nextAiState;
-
-          if (!pendingAction && nextAiState.actionCommand) {
-            pendingAction = nextAiState.actionCommand;
-          }
-
-          if (nextAiState.actionLock) {
-            nextActionLocksByTeam[actor.teamId][actor.playerId] = nextAiState.actionLock;
-          } else {
-            delete nextActionLocksByTeam[actor.teamId][actor.playerId];
-          }
-
-          const nextPosition = nextAiState.nextPosition || currentPlayerState.position;
-          const nextRotation = nextAiState.nextRotation || currentPlayerState.rotation;
-          const positionChanged =
-            Math.abs(nextPosition[0] - currentPlayerState.position[0]) > 0.0001 ||
-            Math.abs(nextPosition[2] - currentPlayerState.position[2]) > 0.0001;
-          const rotationChanged =
-            Math.abs(nextRotation[1] - currentPlayerState.rotation[1]) > 0.0001;
-          const aiChanged =
-            currentPlayerState.aiState?.mode !== nextAiState.mode ||
-            currentPlayerState.aiState?.assignment !== nextAiState.assignment ||
-            currentPlayerState.aiState?.targetPlayerId !== nextAiState.targetPlayerId ||
-            currentPlayerState.aiState?.phase !== nextAiState.phase;
-
-          if (!positionChanged && !rotationChanged && !aiChanged) {
-            return;
-          }
-
-          if (!hasChanges) {
-            nextStates = { ...currentStates };
-            hasChanges = true;
-          }
-
-          nextStates[actor.playerId] = {
-            ...currentPlayerState,
-            position: nextPosition,
-            rotation: nextRotation,
-            aiState: nextAiState,
-          };
-        });
-
-        teamIds.forEach((teamId) => {
-          teamAttackMemoryRef.current[teamId] = {
-            possessionStartMs: teamContexts[teamId]?.possessionStartMs || null,
-            ballZone: teamContexts[teamId]?.ballZone || BALL_ZONES.MIDFIELD,
-            actionLocks: nextActionLocksByTeam[teamId] || {},
-          };
-        });
-
-        setOutfieldAiStates(nextAiStates);
-        if (pendingAction) {
-          setBallActionCommand((currentCommand) => currentCommand || pendingAction);
-        }
-
-        return nextStates;
+      const {
+        hasPlayerChanges,
+        nextAiStates,
+        nextPlayerStateUpdates,
+        nextTeamAttackMemory,
+        pendingAction,
+      } = computeOutfieldAiTick({
+        activePlayerId: latestActivePlayerId,
+        aiPaceMultiplier,
+        createInitialOutfieldAiState,
+        currentAiStates: latestOutfieldAiStates,
+        currentStates: latestPlayerStates,
+        difficulty,
+        deltaSeconds,
+        now,
+        possessionState: latestPossessionState,
+        protectedPossessionTeamId: latestProtectedPossessionTeamId,
+        roster: latestRoster,
+        teamAttackMemoryRef,
+        teamGoalTargets: latestTeamGoalTargets,
+        updateOutfieldController,
+        ballSnapshot: liveBallSnapshot,
       });
+
+      Object.entries(nextTeamAttackMemory).forEach(([teamId, nextMemory]) => {
+        teamAttackMemoryRef.current[teamId] = nextMemory;
+      });
+
+      outfieldAiStatesRef.current = nextAiStates;
+      setOutfieldAiStates(nextAiStates);
+
+      if (hasPlayerChanges) {
+        setPlayerStates((currentStates) => {
+          let didChange = false;
+          const mergedStates = { ...currentStates };
+
+          Object.entries(nextPlayerStateUpdates).forEach(([playerId, nextPlayerState]) => {
+            const currentPlayerState = currentStates[playerId];
+            if (!currentPlayerState) {
+              return;
+            }
+
+            const positionChanged =
+              Math.abs(nextPlayerState.position[0] - currentPlayerState.position[0]) > 0.0001 ||
+              Math.abs(nextPlayerState.position[2] - currentPlayerState.position[2]) > 0.0001;
+            const rotationChanged =
+              Math.abs(nextPlayerState.rotation[1] - currentPlayerState.rotation[1]) > 0.0001;
+            const aiChanged =
+              outfieldAiStatesRef.current[playerId]?.mode !== nextPlayerState.aiState?.mode ||
+              outfieldAiStatesRef.current[playerId]?.assignment !==
+                nextPlayerState.aiState?.assignment ||
+              outfieldAiStatesRef.current[playerId]?.targetPlayerId !==
+                nextPlayerState.aiState?.targetPlayerId ||
+              outfieldAiStatesRef.current[playerId]?.phase !== nextPlayerState.aiState?.phase;
+
+            if (!positionChanged && !rotationChanged && !aiChanged) {
+              return;
+            }
+
+            mergedStates[playerId] = nextPlayerState;
+            didChange = true;
+          });
+
+          if (didChange) {
+            playerStatesRef.current = mergedStates;
+          }
+
+          return didChange ? mergedStates : currentStates;
+        });
+      }
+
+      if (pendingAction) {
+        queueBallActionCommandRef.current?.(pendingAction);
+      }
     }, aiConfig.UPDATE_INTERVAL_MS);
 
     return () => clearInterval(timer);
   }, [
-    activePlayerId,
     aiConfig.UPDATE_INTERVAL_MS,
     aiLastUpdateAtRef,
     aiPaceMultiplier,
@@ -358,13 +496,9 @@ export default function useOutfieldAI({
     difficulty,
     enabled,
     nowMs,
-    protectedPossessionTeamId,
-    roster,
-    setBallActionCommand,
     setOutfieldAiStates,
     setPlayerStates,
     teamAttackMemoryRef,
-    teamGoalTargets,
     updateOutfieldController,
   ]);
 }

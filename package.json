@@ -18,11 +18,12 @@
     "build": "vite build",
     "test": "vitest",
     "test:ci": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint \"src/**/*.{js,jsx}\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint \"src/**/*.{js,jsx}\" \"*.config.{js,mjs}\"",
     "e2e": "playwright test",
     "e2e:headed": "playwright test --headed",
     "dev": "vite",
+    "dev:e2e": "vite --mode e2e",
     "preview": "vite preview"
   },
   "browserslist": {

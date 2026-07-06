@@ -55,6 +55,20 @@ function keyToPlanarUnitVector(key, basis) {
   }
 }
 
+function normalizePlanarInput(vector = {}) {
+  const x = Number.isFinite(vector?.x) ? vector.x : 0;
+  const z = Number.isFinite(vector?.z) ? vector.z : 0;
+  const normalized = normalizePlanar(x, z);
+  if (!normalized) {
+    return null;
+  }
+
+  return {
+    x: normalized[0],
+    z: normalized[1],
+  };
+}
+
 export function getAutoMappingForCamera(cameraMode) {
   if (cameraMode === CAMERA_CONFIG.MODES.FREE_ROAM) {
     return MOVEMENT_MAPPING_MODES.WORLD;
@@ -108,11 +122,6 @@ export function buildCameraPlanarBasis(cameraState) {
 }
 
 export function mapArrowStateToWorldDirection(inputState = {}, mappingContext = {}) {
-  const effectiveMode = resolveEffectiveMappingMode(
-    mappingContext.overrideMode,
-    mappingContext.cameraMode
-  );
-  const basis = basisFromModeAndState(effectiveMode, mappingContext.cameraState);
   const keys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 
   let x = 0;
@@ -123,7 +132,10 @@ export function mapArrowStateToWorldDirection(inputState = {}, mappingContext = 
       continue;
     }
 
-    const nextVector = keyToPlanarUnitVector(key, basis);
+    const nextVector = keyToPlanarUnitVector(key, {
+      forward: [0, 0, -1],
+      right: [1, 0, 0],
+    });
     if (!nextVector) {
       continue;
     }
@@ -132,12 +144,28 @@ export function mapArrowStateToWorldDirection(inputState = {}, mappingContext = 
     z += nextVector[2];
   }
 
-  const normalized = normalizePlanar(x, z);
-  if (!normalized) {
+  return mapInputVectorToWorldDirection({ x, z }, mappingContext);
+}
+
+export function mapInputVectorToWorldDirection(vector = {}, mappingContext = {}) {
+  const normalizedInput = normalizePlanarInput(vector);
+  if (!normalizedInput) {
     return ZERO_VECTOR;
   }
 
-  return [normalized[0], 0, normalized[1]];
+  const effectiveMode = resolveEffectiveMappingMode(
+    mappingContext.overrideMode,
+    mappingContext.cameraMode
+  );
+  const basis = basisFromModeAndState(effectiveMode, mappingContext.cameraState);
+  const x = basis.right[0] * normalizedInput.x + basis.forward[0] * -normalizedInput.z;
+  const z = basis.right[2] * normalizedInput.x + basis.forward[2] * -normalizedInput.z;
+  const normalizedWorld = normalizePlanar(x, z);
+  if (!normalizedWorld) {
+    return ZERO_VECTOR;
+  }
+
+  return [normalizedWorld[0], 0, normalizedWorld[1]];
 }
 
 export function mapSingleArrowKeyToWorldForce(key, magnitude, mappingContext = {}) {

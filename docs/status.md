@@ -1,85 +1,67 @@
-# Soccer 3D Project Status
+# Soccer 3D Status
 
-Last updated: 2026-02-22
+Last updated: 2026-03-28
 
-## Project Status Chart
+## Current State
+Phase 2 is implemented in the current worktree. The coordinator hotspot and ball runtime hotspot have both been decomposed, and the oversized unit/E2E suites have been regrouped by behavior area.
 
-| Status | Item | Evidence (files/folders) | Notes |
-|---|---|---|---|
-| Done | Single-page app boot and render pipeline | `index.html`, `src/main.jsx`, `src/App.jsx` | Browser loads one React entrypoint and mounts full app runtime. |
-| Done | Match state machine and HUD overlay | `src/App.jsx`, `src/ui/MatchStoryPanel.jsx`, `src/config/gameConfig.js` | Includes `idle/intro/in_play/goal_scored/paused/ended`, scoreboard, timer, and timeline. |
-| Done | Ball possession, pass, and shot mechanics | `src/SoccerBallModel.jsx`, `src/App.jsx`, `src/config/gameConfig.js` | Implements charge shot, possession detection, pass commands, and out-of-bounds handling. |
-| Done | Goal detection and scoring loop | `src/GoalNet.jsx`, `src/App.jsx` | Goal trigger debounce and score updates are wired end-to-end. |
-| Done | AI opponent and goalkeeper behaviors | `src/ai/opponentController.js`, `src/ai/goalkeeperController.js`, `src/App.jsx` | Interval-based AI updates and keeper save/distribute actions are active. |
-| Done | Replay and cinematic camera direction | `src/replay/ReplayDirector.js`, `src/camera/CameraDirector.jsx`, `src/App.jsx` | Replay buffer/playback and camera mode transitions are integrated. |
-| Done | Automated tests and lint baseline | `src/App.test.jsx`, `src/SoccerBallModel.test.jsx`, `src/SoccerPlayer.test.jsx`, `src/ai/*.test.js`, `src/replay/*.test.js`, `package.json` | `npm run test:ci` passed (29 tests), `npm run lint` passed. |
-| In Progress | Architectural modularization is partial | `src/App.jsx`, `src/ai/`, `src/camera/`, `src/replay/` | AI/camera/replay are extracted, but `src/App.jsx` still centralizes broad orchestration. |
-| In Progress | Build artifact strategy is mixed | `package.json`, `dist/`, `build/` | Scripts target Vite `dist/`, while `build/` is also present in repo and needs canonicalization. |
-| In Progress | Telemetry/event system exists only in-memory | `src/App.jsx`, `src/ui/MatchStoryPanel.jsx` | `emitTelemetryEvent` feeds UI timeline; no external sink/export path is implemented. |
-| Next | Split `App.jsx` into feature modules (state, input, UI orchestration) | `src/App.jsx`, `src/ui/`, `src/replay/`, `src/ai/`, `src/camera/` | Highest maintainability leverage and safer future iteration. |
-| Next | Standardize `dist/` vs `build/` output and document one deployment artifact | `package.json`, `dist/`, `build/`, `README.md` | Reduces deployment ambiguity and release risk. |
-| Next | Add architecture-driven runtime telemetry hooks for match/replay diagnostics | `src/App.jsx`, `src/replay/ReplayDirector.js`, `src/config/gameConfig.js` | Build on existing event timeline foundation with structured event outputs. |
-| Later | Formalize deployment target and add minimal config/runbook | `README.md`, `docs/architecture.md`, `package.json` | No deployment config file exists yet (`Dockerfile`, `vercel.json`, etc. not found). |
-| Later | Introduce env/config boundary for tunables | `src/config/gameConfig.js`, `README.md`, `vite.config.js` | Move runtime tunables behind explicit config inputs rather than only hardcoded constants. |
+## Operating Facts
+| Area | Current fact | Evidence |
+|---|---|---|
+| App boot | `index.html -> src/main.jsx -> src/App.jsx -> src/app/AppRoot.jsx -> src/app/useAppCoordinator.jsx` | entry files |
+| Coordinator assembly | `useAppCoordinator` now composes `useAppBootstrap`, `useRuntimePreferences`, `useSceneEventHandlers`, and `useDerivedAppViewModel` | `src/app/useAppCoordinator.jsx`, `src/app/coordinator/*` |
+| Ball runtime | `src/SoccerBallModel.jsx` is thin; `src/ball/*` now owns physics, command translation, and callback bridging | `src/SoccerBallModel.jsx`, `src/ball/*` |
+| Persistence | Client-only, in-memory runtime state, static assets under `public/` | repo-wide inspection |
+| Test harness | `window.__SOCCER_TEST_API__` is still gated behind config + `window.__SOCCER_E2E__` | `src/app/useSoccerTestApi.js`, `e2e/matchFlowHarness.ts` |
+| Unit test layout | Behavior-grouped unit suites live under `src/tests/*` | `src/tests/*` |
+| E2E layout | Behavior-grouped Playwright suites live under `e2e/smoke`, `e2e/match-flow`, `e2e/mobile-shell`, and `e2e/replay` | `e2e/*` |
+| CI target | GitHub Actions remains the first CI target | `.github/workflows/*` |
 
-## Evidence references
+## Validation Status
+These checks have been run successfully against the current worktree during Phase 2 implementation:
 
-### Core docs and config reviewed
-- `README.md`
-- `package.json`
-- `vite.config.js`
-- `index.html`
+- targeted ESLint on runtime split files
+- targeted ESLint on grouped unit-test files
+- `npm run lint`
+- `npm run typecheck`
+- `npm run test:ci`
+- `npm run build`
+- `npx vitest run src/tests/app-flow/app-flow.test.jsx src/tests/player-controls/player-controls.test.jsx src/tests/camera/camera.test.jsx src/tests/ball-runtime/ball-runtime.test.jsx src/tests/match-session/match-session.test.jsx`
+- `npx playwright test e2e/smoke/smoke.spec.ts --project=desktop-chromium --grep @smoke`
+- `npx playwright test --project=desktop-chromium --grep @smoke`
 
-### Runtime entrypoints and core flow sources reviewed
-- `src/main.jsx`
-- `src/App.jsx`
-- `src/SoccerBallModel.jsx`
-- `src/GoalNet.jsx`
-- `src/SoccerField.jsx`
-- `src/SoccerPlayer.jsx`
-- `src/ai/opponentController.js`
-- `src/ai/goalkeeperController.js`
+## Highest-Risk Files
+- `src/app/useAppCoordinator.jsx`
+- `src/app/coordinator/useAppBootstrap.js`
+- `src/app/coordinator/useSceneEventHandlers.js`
+- `src/hooks/useMatchSession.js`
+- `src/hooks/usePlayerControls.js`
+- `src/ball/useBallPhysicsRuntime.js`
+- `src/ball/useBallCommandAdapter.js`
 - `src/camera/CameraDirector.jsx`
-- `src/replay/ReplayDirector.js`
-- `src/config/gameConfig.js`
-- `src/ui/MatchStoryPanel.jsx`
+- `src/AppTestHarness.jsx`
+- `e2e/matchFlowHarness.ts`
 
-### Validation evidence
-- Test suite: `npm run test:ci` passed (29 tests across 6 files).
-- Lint: `npm run lint` passed.
+## Runtime Decomposition Deliverables Now Present
+- Coordinator ownership split across `src/app/coordinator/*`
+- Ball runtime ownership split across `src/ball/*`
+- `docs/runtime-boundaries.md`
+- Behavior-grouped unit suites under `src/tests/*`
+- Behavior-grouped E2E suites under `e2e/*`
 
-### Required path audit (explicit missing items)
-- `next.config.*`: Not found in repo
-- `tsconfig.*`: Not found in repo
-- `prisma/schema.prisma`: Not found in repo
-- `app/`, `pages/`, `pages/api/`: Not found in repo
-- backend/services folders: Not found in repo
-- deployment config (`Dockerfile`, `docker-compose`, `vercel.json`, `netlify.toml`): Not found in repo
-- environment variable usage (`process.env`, `import.meta.env`, `VITE_*`): Not found in repo
+## Top Recurring Risks To Watch
+- Coordinator assembly can still become a dumping ground if new domain logic bypasses the extracted seams.
+- Ball physics and command translation are now easier to reason about, but `useBallPhysicsRuntime` remains the heaviest frame-step owner.
+- `src/AppTestHarness.jsx` and `e2e/matchFlowHarness.ts` are shared test choke points; changes there should be intentional and validated broadly.
+- Typecheck coverage still does not cover the entire runtime tree.
 
-## Decision Log
+## Next Priorities
+1. Keep new runtime-boundary rules enforced while feature work reopens.
+2. Expand typecheck coverage beyond the current narrow include list.
+3. Remove or archive legacy dead paths such as `src/hooks/useOpponentAI.js` once references are confirmed.
+4. Decide deployment target and release runbook before adding CD automation.
 
-### Assumptions made
-- The canonical runtime stack is Vite + React + React Three Fiber + Cannon based on `package.json` and `vite.config.js`.
-- Current project scope is frontend-only simulation with no server/API/auth/database layer in this repository.
-- Status classification is strict evidence only: no speculative `In Progress` items were included.
-- Roadmap ordering prioritizes foundational engineering and delivery clarity before new gameplay expansion.
-
-### Missing info not found in repo
-- Formal deployment target/environment (host platform, region, CDN strategy).
-- Production observability/telemetry sink design.
-- Database and backend contract (if planned).
-- Authentication requirements/user model (if planned).
-- Release/versioning policy and CI/CD workflow definition.
-
-### Next 5 highest-leverage tasks (ordered)
-1. Break `src/App.jsx` into feature modules (state machine, UI, input, orchestration).  
-   Evidence anchor: `src/App.jsx` currently centralizes broad game control logic.
-2. Standardize build output strategy (`dist/` vs `build/`) and document one canonical artifact.  
-   Evidence anchor: scripts in `package.json` target `dist/`, while `build/` also exists.
-3. Add architecture-driven runtime telemetry hooks for match events/replay diagnostics.  
-   Evidence anchor: `emitTelemetryEvent` and timeline flow in `src/App.jsx` currently remain in-memory.
-4. Formalize deployment target and add corresponding minimal config/runbook.  
-   Evidence anchor: deployment config files are not present.
-5. Introduce env/config boundary for tunables currently hardcoded in `src/config/gameConfig.js`.  
-   Evidence anchor: gameplay constants are currently defined directly in code.
+## Historical Notes
+- Older docs that describe `src/App.jsx` as the oversized coordinator are stale.
+- Older docs that describe `src/App.test.jsx` or `e2e/match-flow.spec.ts` as the active grouped suites are stale.
+- `build/` still exists on disk, but current scripts do not target it.

@@ -23,6 +23,17 @@ function tickFrame(elapsedTimeSeconds) {
   });
 }
 
+function createCameraTelemetryRef() {
+  return {
+    current: {
+      mode: CAMERA_CONFIG.MODES.BROADCAST_WIDE,
+      position: [0, 0, 0],
+      target: [0, 0, 0],
+      fov: CAMERA_CONFIG.FOV.BROADCAST_WIDE,
+    },
+  };
+}
+
 function createMockCamera() {
   const position = {
     x: 12,
@@ -43,8 +54,8 @@ function createMockCamera() {
   };
 }
 
-function latestCameraState(spy) {
-  return spy.mock.calls.at(-1)?.[0] || null;
+function latestCameraState(cameraTelemetryRef) {
+  return cameraTelemetryRef.current;
 }
 
 function distanceBetween(a, b) {
@@ -52,13 +63,14 @@ function distanceBetween(a, b) {
 }
 
 describe("CameraDirector", () => {
-  it("throttles camera state emission to roughly 100ms", () => {
-    const onCameraStateChange = vi.fn();
+  it("writes camera telemetry to the shared ref while updating the camera", () => {
+    const cameraTelemetryRef = createCameraTelemetryRef();
     const camera = createMockCamera();
 
     render(
       <CameraDirector
         cameraRef={{ current: camera }}
+        cameraTelemetryRef={cameraTelemetryRef}
         mode={CAMERA_CONFIG.MODES.BUILD_UP}
         ballPosition={[0, 0, 0]}
         playerPositions={[[0, 0, 0]]}
@@ -67,7 +79,6 @@ describe("CameraDirector", () => {
         isReplay={false}
         introProgress={0}
         gameState="in_play"
-        onCameraStateChange={onCameraStateChange}
       />
     );
 
@@ -75,18 +86,20 @@ describe("CameraDirector", () => {
     tickFrame(0.25);
     tickFrame(0.35);
 
-    expect(onCameraStateChange).toHaveBeenCalledTimes(2);
+    expect(latestCameraState(cameraTelemetryRef).mode).toBe(CAMERA_CONFIG.MODES.BUILD_UP);
+    expect(latestCameraState(cameraTelemetryRef).target).toHaveLength(3);
     expect(camera.position.set).toHaveBeenCalled();
     expect(camera.updateProjectionMatrix).toHaveBeenCalled();
   });
 
   it("uses replay mode telemetry and follows replay frame camera target", () => {
-    const onCameraStateChange = vi.fn();
+    const cameraTelemetryRef = createCameraTelemetryRef();
     const camera = createMockCamera();
 
     render(
       <CameraDirector
         cameraRef={{ current: camera }}
+        cameraTelemetryRef={cameraTelemetryRef}
         mode={CAMERA_CONFIG.MODES.REPLAY}
         ballPosition={[0, 0, 0]}
         playerPositions={[[0, 0, 0]]}
@@ -98,7 +111,6 @@ describe("CameraDirector", () => {
         isReplay
         introProgress={0}
         gameState="in_play"
-        onCameraStateChange={onCameraStateChange}
       />
     );
 
@@ -106,7 +118,7 @@ describe("CameraDirector", () => {
       tickFrame(0.2 + step * 0.05);
     }
 
-    const replayState = latestCameraState(onCameraStateChange);
+    const replayState = latestCameraState(cameraTelemetryRef);
     expect(replayState.mode).toBe(CAMERA_CONFIG.MODES.REPLAY);
     expect(replayState.target[0]).toBeCloseTo(18, 0);
     expect(replayState.target[1]).toBeCloseTo(7, 0);
@@ -114,11 +126,12 @@ describe("CameraDirector", () => {
   });
 
   it("applies tighter framing during goal replays", () => {
-    const saveReplayStateChange = vi.fn();
+    const saveReplayTelemetryRef = createCameraTelemetryRef();
     const saveReplayCamera = createMockCamera();
     const saveReplayRender = render(
       <CameraDirector
         cameraRef={{ current: saveReplayCamera }}
+        cameraTelemetryRef={saveReplayTelemetryRef}
         mode={CAMERA_CONFIG.MODES.REPLAY}
         ballPosition={[8, 1, -12]}
         playerPositions={[[0, 0, 0], [18, 0, 12]]}
@@ -131,7 +144,6 @@ describe("CameraDirector", () => {
         replayEventType="save"
         introProgress={0}
         gameState="in_play"
-        onCameraStateChange={saveReplayStateChange}
       />
     );
 
@@ -139,14 +151,15 @@ describe("CameraDirector", () => {
       tickFrame(0.2 + step * 0.05);
     }
 
-    const saveReplayState = latestCameraState(saveReplayStateChange);
+    const saveReplayState = latestCameraState(saveReplayTelemetryRef);
     saveReplayRender.unmount();
 
-    const goalReplayStateChange = vi.fn();
+    const goalReplayTelemetryRef = createCameraTelemetryRef();
     const goalReplayCamera = createMockCamera();
     render(
       <CameraDirector
         cameraRef={{ current: goalReplayCamera }}
+        cameraTelemetryRef={goalReplayTelemetryRef}
         mode={CAMERA_CONFIG.MODES.REPLAY}
         ballPosition={[8, 1, -12]}
         playerPositions={[[0, 0, 0], [18, 0, 12]]}
@@ -159,7 +172,6 @@ describe("CameraDirector", () => {
         replayEventType="goal"
         introProgress={0}
         gameState="in_play"
-        onCameraStateChange={goalReplayStateChange}
       />
     );
 
@@ -167,7 +179,7 @@ describe("CameraDirector", () => {
       tickFrame(2 + step * 0.05);
     }
 
-    const goalReplayState = latestCameraState(goalReplayStateChange);
+    const goalReplayState = latestCameraState(goalReplayTelemetryRef);
     expect(goalReplayState.fov).toBeLessThan(saveReplayState.fov);
     expect(distanceBetween(goalReplayState.position, goalReplayState.target)).toBeLessThan(
       distanceBetween(saveReplayState.position, saveReplayState.target)
@@ -175,11 +187,12 @@ describe("CameraDirector", () => {
   });
 
   it("keeps non-goal replays on the existing framing", () => {
-    const baselineReplayStateChange = vi.fn();
+    const baselineReplayTelemetryRef = createCameraTelemetryRef();
     const baselineReplayCamera = createMockCamera();
     const baselineReplayRender = render(
       <CameraDirector
         cameraRef={{ current: baselineReplayCamera }}
+        cameraTelemetryRef={baselineReplayTelemetryRef}
         mode={CAMERA_CONFIG.MODES.REPLAY}
         ballPosition={[8, 1, -12]}
         playerPositions={[[0, 0, 0], [18, 0, 12]]}
@@ -191,7 +204,6 @@ describe("CameraDirector", () => {
         isReplay
         introProgress={0}
         gameState="in_play"
-        onCameraStateChange={baselineReplayStateChange}
       />
     );
 
@@ -199,14 +211,15 @@ describe("CameraDirector", () => {
       tickFrame(0.2 + step * 0.05);
     }
 
-    const baselineReplayState = latestCameraState(baselineReplayStateChange);
+    const baselineReplayState = latestCameraState(baselineReplayTelemetryRef);
     baselineReplayRender.unmount();
 
-    const saveReplayStateChange = vi.fn();
+    const saveReplayTelemetryRef = createCameraTelemetryRef();
     const saveReplayCamera = createMockCamera();
     render(
       <CameraDirector
         cameraRef={{ current: saveReplayCamera }}
+        cameraTelemetryRef={saveReplayTelemetryRef}
         mode={CAMERA_CONFIG.MODES.REPLAY}
         ballPosition={[8, 1, -12]}
         playerPositions={[[0, 0, 0], [18, 0, 12]]}
@@ -219,7 +232,6 @@ describe("CameraDirector", () => {
         replayEventType="save"
         introProgress={0}
         gameState="in_play"
-        onCameraStateChange={saveReplayStateChange}
       />
     );
 
@@ -227,18 +239,19 @@ describe("CameraDirector", () => {
       tickFrame(2 + step * 0.05);
     }
 
-    const saveReplayState = latestCameraState(saveReplayStateChange);
+    const saveReplayState = latestCameraState(saveReplayTelemetryRef);
     expect(saveReplayState.fov).toBeCloseTo(baselineReplayState.fov, 1);
     expect(distanceBetween(saveReplayState.position, baselineReplayState.position)).toBeLessThan(1);
   });
 
   it("does not force camera position while in free roam mode", () => {
-    const onCameraStateChange = vi.fn();
+    const cameraTelemetryRef = createCameraTelemetryRef();
     const camera = createMockCamera();
 
     render(
       <CameraDirector
         cameraRef={{ current: camera }}
+        cameraTelemetryRef={cameraTelemetryRef}
         mode={CAMERA_CONFIG.MODES.FREE_ROAM}
         ballPosition={[0, 0, 0]}
         playerPositions={[[0, 0, 0]]}
@@ -247,24 +260,23 @@ describe("CameraDirector", () => {
         isReplay={false}
         introProgress={0}
         gameState="in_play"
-        onCameraStateChange={onCameraStateChange}
       />
     );
 
     tickFrame(0.2);
 
     expect(camera.position.set).not.toHaveBeenCalled();
-    expect(onCameraStateChange).toHaveBeenCalledTimes(1);
-    expect(onCameraStateChange.mock.calls[0][0].mode).toBe(CAMERA_CONFIG.MODES.FREE_ROAM);
+    expect(latestCameraState(cameraTelemetryRef).mode).toBe(CAMERA_CONFIG.MODES.FREE_ROAM);
   });
 
   it("uses the landing hero camera target and drifts over midfield while idle", () => {
-    const onCameraStateChange = vi.fn();
+    const cameraTelemetryRef = createCameraTelemetryRef();
     const camera = createMockCamera();
 
     render(
       <CameraDirector
         cameraRef={{ current: camera }}
+        cameraTelemetryRef={cameraTelemetryRef}
         mode={CAMERA_CONFIG.MODES.LANDING_HERO}
         ballPosition={[0, 0, 0]}
         playerPositions={[[0, 0, 0]]}
@@ -273,7 +285,6 @@ describe("CameraDirector", () => {
         isReplay={false}
         introProgress={0}
         gameState="idle"
-        onCameraStateChange={onCameraStateChange}
       />
     );
 
@@ -281,13 +292,13 @@ describe("CameraDirector", () => {
       tickFrame(0.2 + step * 0.08);
     }
 
-    const firstLandingState = latestCameraState(onCameraStateChange);
+    const firstLandingState = latestCameraState(cameraTelemetryRef);
 
     for (let step = 0; step < 30; step += 1) {
       tickFrame(4 + step * 0.08);
     }
 
-    const laterLandingState = latestCameraState(onCameraStateChange);
+    const laterLandingState = latestCameraState(cameraTelemetryRef);
     expect(laterLandingState.mode).toBe(CAMERA_CONFIG.MODES.LANDING_HERO);
     expect(laterLandingState.target[0]).toBeCloseTo(CAMERA_CONFIG.LANDING_HERO.TARGET[0], 0);
     expect(laterLandingState.target[1]).toBeCloseTo(CAMERA_CONFIG.LANDING_HERO.TARGET[1], 0);
@@ -296,12 +307,13 @@ describe("CameraDirector", () => {
   });
 
   it("emits broadcast-wide mode and updates camera transforms", () => {
-    const onCameraStateChange = vi.fn();
+    const cameraTelemetryRef = createCameraTelemetryRef();
     const camera = createMockCamera();
 
     render(
       <CameraDirector
         cameraRef={{ current: camera }}
+        cameraTelemetryRef={cameraTelemetryRef}
         mode={CAMERA_CONFIG.MODES.BROADCAST_WIDE}
         ballPosition={[8, 1, -12]}
         playerPositions={[[0, 0, 0], [18, 0, 12]]}
@@ -310,7 +322,6 @@ describe("CameraDirector", () => {
         isReplay={false}
         introProgress={0}
         gameState="in_play"
-        onCameraStateChange={onCameraStateChange}
       />
     );
 
@@ -318,17 +329,187 @@ describe("CameraDirector", () => {
     tickFrame(0.35);
 
     expect(camera.position.set).toHaveBeenCalled();
-    expect(onCameraStateChange).toHaveBeenCalled();
-    expect(onCameraStateChange.mock.calls.at(-1)[0].mode).toBe(CAMERA_CONFIG.MODES.BROADCAST_WIDE);
+    expect(latestCameraState(cameraTelemetryRef).mode).toBe(CAMERA_CONFIG.MODES.BROADCAST_WIDE);
+  });
+
+  it("tightens broadcast-wide framing for mobile landscape", () => {
+    const desktopTelemetryRef = createCameraTelemetryRef();
+    const desktopCamera = createMockCamera();
+    const desktopRender = render(
+      <CameraDirector
+        cameraRef={{ current: desktopCamera }}
+        cameraTelemetryRef={desktopTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.BROADCAST_WIDE}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={null}
+        isReplay={false}
+        introProgress={0}
+        gameState="in_play"
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(0.2 + step * 0.05);
+    }
+
+    const desktopState = latestCameraState(desktopTelemetryRef);
+    desktopRender.unmount();
+
+    const mobileTelemetryRef = createCameraTelemetryRef();
+    const mobileCamera = createMockCamera();
+    render(
+      <CameraDirector
+        cameraRef={{ current: mobileCamera }}
+        cameraTelemetryRef={mobileTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.BROADCAST_WIDE}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={null}
+        isReplay={false}
+        introProgress={0}
+        gameState="in_play"
+        cameraPresentation={{ useMobileLandscapeFraming: true }}
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(2 + step * 0.05);
+    }
+
+    const mobileState = latestCameraState(mobileTelemetryRef);
+    expect(mobileState.fov).toBeLessThan(desktopState.fov);
+    expect(distanceBetween(mobileState.position, mobileState.target)).toBeLessThan(
+      distanceBetween(desktopState.position, desktopState.target)
+    );
+  });
+
+  it("tightens replay framing for mobile landscape without changing the replay target", () => {
+    const desktopTelemetryRef = createCameraTelemetryRef();
+    const desktopCamera = createMockCamera();
+    const desktopRender = render(
+      <CameraDirector
+        cameraRef={{ current: desktopCamera }}
+        cameraTelemetryRef={desktopTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.REPLAY}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={{
+          ball: { position: [8, 1, -12] },
+          cameraTarget: [6, 7, -10],
+        }}
+        isReplay
+        introProgress={0}
+        gameState="in_play"
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(0.2 + step * 0.05);
+    }
+
+    const desktopState = latestCameraState(desktopTelemetryRef);
+    desktopRender.unmount();
+
+    const mobileTelemetryRef = createCameraTelemetryRef();
+    const mobileCamera = createMockCamera();
+    render(
+      <CameraDirector
+        cameraRef={{ current: mobileCamera }}
+        cameraTelemetryRef={mobileTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.REPLAY}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={{
+          ball: { position: [8, 1, -12] },
+          cameraTarget: [6, 7, -10],
+        }}
+        isReplay
+        introProgress={0}
+        gameState="in_play"
+        cameraPresentation={{ useMobileLandscapeFraming: true }}
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(2 + step * 0.05);
+    }
+
+    const mobileState = latestCameraState(mobileTelemetryRef);
+    expect(mobileState.target[0]).toBeCloseTo(desktopState.target[0], 1);
+    expect(mobileState.target[1]).toBeCloseTo(desktopState.target[1], 1);
+    expect(mobileState.target[2]).toBeCloseTo(desktopState.target[2], 1);
+    expect(mobileState.fov).toBeLessThan(desktopState.fov);
+    expect(distanceBetween(mobileState.position, mobileState.target)).toBeLessThan(
+      distanceBetween(desktopState.position, desktopState.target)
+    );
+  });
+
+  it("does not change untouched camera modes when mobile landscape framing is enabled", () => {
+    const desktopTelemetryRef = createCameraTelemetryRef();
+    const desktopCamera = createMockCamera();
+    const desktopRender = render(
+      <CameraDirector
+        cameraRef={{ current: desktopCamera }}
+        cameraTelemetryRef={desktopTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.ATTACKING_THIRD}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={null}
+        isReplay={false}
+        introProgress={0}
+        gameState="in_play"
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(0.2 + step * 0.05);
+    }
+
+    const desktopState = latestCameraState(desktopTelemetryRef);
+    desktopRender.unmount();
+
+    const mobileTelemetryRef = createCameraTelemetryRef();
+    const mobileCamera = createMockCamera();
+    render(
+      <CameraDirector
+        cameraRef={{ current: mobileCamera }}
+        cameraTelemetryRef={mobileTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.ATTACKING_THIRD}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={null}
+        isReplay={false}
+        introProgress={0}
+        gameState="in_play"
+        cameraPresentation={{ useMobileLandscapeFraming: true }}
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(2 + step * 0.05);
+    }
+
+    const mobileState = latestCameraState(mobileTelemetryRef);
+    expect(mobileState.fov).toBeCloseTo(desktopState.fov, 1);
+    expect(distanceBetween(mobileState.position, desktopState.position)).toBeLessThan(1);
+    expect(distanceBetween(mobileState.target, desktopState.target)).toBeLessThan(1);
   });
 
   it("keeps the full-time end orbit centered on the presentation target while orbiting", () => {
-    const onCameraStateChange = vi.fn();
+    const cameraTelemetryRef = createCameraTelemetryRef();
     const camera = createMockCamera();
 
     render(
       <CameraDirector
         cameraRef={{ current: camera }}
+        cameraTelemetryRef={cameraTelemetryRef}
         mode={CAMERA_CONFIG.MODES.END_ORBIT}
         ballPosition={[12, 0, -18]}
         playerPositions={[[0, 0, 0], [18, 0, 12]]}
@@ -337,19 +518,18 @@ describe("CameraDirector", () => {
         isReplay={false}
         introProgress={0}
         gameState="ended"
-        onCameraStateChange={onCameraStateChange}
       />
     );
 
     for (let step = 0; step < 36; step += 1) {
       tickFrame(0.2 + step * 0.08);
     }
-    const firstOrbitState = latestCameraState(onCameraStateChange);
+    const firstOrbitState = latestCameraState(cameraTelemetryRef);
 
     for (let step = 0; step < 36; step += 1) {
       tickFrame(4 + step * 0.08);
     }
-    const laterOrbitState = latestCameraState(onCameraStateChange);
+    const laterOrbitState = latestCameraState(cameraTelemetryRef);
 
     expect(laterOrbitState.mode).toBe(CAMERA_CONFIG.MODES.END_ORBIT);
     expect(laterOrbitState.target[0]).toBeCloseTo(CAMERA_CONFIG.END_PRESENTATION.TARGET[0], 0);
@@ -359,12 +539,13 @@ describe("CameraDirector", () => {
   });
 
   it("keeps the full-time camera static for reduced-motion users", () => {
-    const onCameraStateChange = vi.fn();
+    const cameraTelemetryRef = createCameraTelemetryRef();
     const camera = createMockCamera();
 
     render(
       <CameraDirector
         cameraRef={{ current: camera }}
+        cameraTelemetryRef={cameraTelemetryRef}
         mode={CAMERA_CONFIG.MODES.END_ORBIT}
         ballPosition={[12, 0, -18]}
         playerPositions={[[0, 0, 0], [18, 0, 12]]}
@@ -374,19 +555,18 @@ describe("CameraDirector", () => {
         introProgress={0}
         gameState="ended"
         prefersReducedMotion
-        onCameraStateChange={onCameraStateChange}
       />
     );
 
     for (let step = 0; step < 40; step += 1) {
       tickFrame(0.2 + step * 0.08);
     }
-    const firstStaticState = latestCameraState(onCameraStateChange);
+    const firstStaticState = latestCameraState(cameraTelemetryRef);
 
     for (let step = 0; step < 40; step += 1) {
       tickFrame(5 + step * 0.08);
     }
-    const laterStaticState = latestCameraState(onCameraStateChange);
+    const laterStaticState = latestCameraState(cameraTelemetryRef);
 
     expect(laterStaticState.mode).toBe(CAMERA_CONFIG.MODES.END_ORBIT);
     expect(laterStaticState.target[0]).toBeCloseTo(CAMERA_CONFIG.END_PRESENTATION.TARGET[0], 0);
@@ -396,11 +576,12 @@ describe("CameraDirector", () => {
   });
 
   it("places goal-line camera on opposite sides for opposite attacking directions", () => {
-    const onCameraStateChangePositive = vi.fn();
+    const positiveTelemetryRef = createCameraTelemetryRef();
     const positiveCamera = createMockCamera();
     const positiveRender = render(
       <CameraDirector
         cameraRef={{ current: positiveCamera }}
+        cameraTelemetryRef={positiveTelemetryRef}
         mode={CAMERA_CONFIG.MODES.GOAL_LINE}
         ballPosition={[0, 0, 42]}
         playerPositions={[[0, 0, 0]]}
@@ -409,7 +590,6 @@ describe("CameraDirector", () => {
         isReplay={false}
         introProgress={0}
         gameState="in_play"
-        onCameraStateChange={onCameraStateChangePositive}
       />
     );
 
@@ -417,14 +597,15 @@ describe("CameraDirector", () => {
       tickFrame(0.2 + step * 0.05);
     }
 
-    const positiveZ = onCameraStateChangePositive.mock.calls.at(-1)[0].position[2];
+    const positiveZ = latestCameraState(positiveTelemetryRef).position[2];
     positiveRender.unmount();
 
-    const onCameraStateChangeNegative = vi.fn();
+    const negativeTelemetryRef = createCameraTelemetryRef();
     const negativeCamera = createMockCamera();
     render(
       <CameraDirector
         cameraRef={{ current: negativeCamera }}
+        cameraTelemetryRef={negativeTelemetryRef}
         mode={CAMERA_CONFIG.MODES.GOAL_LINE}
         ballPosition={[0, 0, -42]}
         playerPositions={[[0, 0, 0]]}
@@ -433,7 +614,6 @@ describe("CameraDirector", () => {
         isReplay={false}
         introProgress={0}
         gameState="in_play"
-        onCameraStateChange={onCameraStateChangeNegative}
       />
     );
 
@@ -441,7 +621,7 @@ describe("CameraDirector", () => {
       tickFrame(2 + step * 0.05);
     }
 
-    const negativeZ = onCameraStateChangeNegative.mock.calls.at(-1)[0].position[2];
+    const negativeZ = latestCameraState(negativeTelemetryRef).position[2];
     expect(positiveZ).toBeGreaterThan(0);
     expect(negativeZ).toBeLessThan(0);
   });

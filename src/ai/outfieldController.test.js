@@ -98,6 +98,75 @@ describe("outfieldController", () => {
     });
   });
 
+  test("carrier avoids clearly offside pass targets and picks the legal runner", () => {
+    const result = updateOutfieldController({
+      nowMs: 1_500,
+      deltaSeconds: 0.12,
+      difficulty: "normal",
+      actor: createActor(),
+      playerState: createPlayerState({ position: [-8, 0, 30] }),
+      aiState: createInitialOutfieldAiState([-10, 0, -18]),
+      teammates: [
+        {
+          playerId: "opponent_two",
+          teamId: TEAM_IDS.TEAM_TWO,
+          role: "support",
+          attackLane: 1,
+          spawnPosition: [12, 0, -18],
+          spawnRotation: [0, 0, 0],
+          baseRunSpeed: 29,
+          position: [10, 0, 60],
+          rotation: [0, 0, 0],
+        },
+        {
+          playerId: "opponent_three",
+          teamId: TEAM_IDS.TEAM_TWO,
+          role: "support",
+          attackLane: 1,
+          spawnPosition: [16, 0, -22],
+          spawnRotation: [0, 0, 0],
+          baseRunSpeed: 29,
+          position: [14, 0, 42],
+          rotation: [0, 0, 0],
+        },
+      ],
+      opponents: [
+        {
+          playerId: "player_one",
+          teamId: TEAM_IDS.TEAM_ONE,
+          position: [-4, 0, 48],
+          rotation: [0, Math.PI, 0],
+        },
+        {
+          playerId: "player_two",
+          teamId: TEAM_IDS.TEAM_ONE,
+          position: [6, 0, 46],
+          rotation: [0, Math.PI, 0],
+        },
+      ],
+      ballSnapshot: {
+        position: [-8, 1.1, 30],
+        velocity: [0, 0, 0],
+      },
+      possessionState: {
+        teamId: TEAM_IDS.TEAM_TWO,
+        playerId: "opponent_one",
+      },
+      teamContext: createTeamContext({
+        supportRunnerId: "opponent_three",
+        ballZone: BALL_ZONES.ATTACKING_THIRD,
+      }),
+      targetGoal: [0, 0, 78],
+      ownGoal: [0, 0, -78],
+    });
+
+    expect(result.mode).toBe(OUTFIELD_STATES.PASS);
+    expect(result.actionCommand).toMatchObject({
+      type: "pass",
+      targetPlayerId: "opponent_three",
+    });
+  });
+
   test("carrier shoots only when inside valid range", () => {
     const result = updateOutfieldController({
       nowMs: 2400,

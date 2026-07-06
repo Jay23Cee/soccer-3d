@@ -9,6 +9,8 @@ function MatchStoryPanel({
   difficulty,
   possessionOwnerLabel,
   cpuPhaseLabel,
+  teamOneShortName,
+  teamTwoShortName,
 }) {
   const teamOnePossession = Math.round((matchStats?.possession?.teamOne || 0) * 100);
   const teamTwoPossession = 100 - teamOnePossession;
@@ -31,7 +33,7 @@ function MatchStoryPanel({
       <div className="possession-wrap">
         <span>Possession</span>
         <span>
-          BRA {teamOnePossession}% - {teamTwoPossession}% ARG
+          {teamOneShortName} {teamOnePossession}% - {teamTwoPossession}% {teamTwoShortName}
         </span>
       </div>
 

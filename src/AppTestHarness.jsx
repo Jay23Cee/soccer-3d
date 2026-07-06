@@ -88,6 +88,7 @@ vi.mock("./hooks/useGoalkeeperAI", () => ({ default: () => null }));
 let replayStateOverride = null;
 let replayFrameOverride = null;
 let replayHookControls = null;
+let replayDirectorSyncBaseNowMs = null;
 let autoResolveKickoffCommands = true;
 vi.mock("./hooks/useReplayOrchestration", () => ({
   default: ({ replayDirectorRef, setReplayState, setReplayFrame }) => {
@@ -116,6 +117,7 @@ vi.mock("./SoccerBallModel", () => ({
   default: ({
     resetRef,
     kickoffRef,
+    scale,
     onPowerZoneEnter,
     onShotChargeChange,
     onShotEvent,
@@ -203,7 +205,11 @@ vi.mock("./SoccerBallModel", () => ({
       }, [ballActionCommand, onBallActionResolved, onPossessionChange]);
 
       return (
-      <div data-testid="soccer-ball" data-shot-power={shotPowerMultiplier}>
+      <div
+        data-testid="soccer-ball"
+        data-scale={scale}
+        data-shot-power={shotPowerMultiplier}
+      >
         <button
           type="button"
           data-testid="trigger-zone"
@@ -430,6 +436,7 @@ let App;
 let mockAudioInstances = [];
 let originalAudio = null;
 const originalInnerWidth = window.innerWidth;
+const originalInnerHeight = window.innerHeight;
 const originalMaxTouchPoints = navigator.maxTouchPoints;
 const defaultE2ETestApiEnabled = true;
 
@@ -445,6 +452,7 @@ beforeEach(() => {
   replayStateOverride = null;
   replayFrameOverride = null;
   replayHookControls = null;
+  replayDirectorSyncBaseNowMs = null;
   autoResolveKickoffCommands = true;
   PUBLIC_GAME_CONFIG.features.enableE2ETestApi = defaultE2ETestApiEnabled;
   delete window.__SOCCER_E2E__;
@@ -471,6 +479,11 @@ afterEach(() => {
     writable: true,
     value: originalInnerWidth,
   });
+  Object.defineProperty(window, "innerHeight", {
+    configurable: true,
+    writable: true,
+    value: originalInnerHeight,
+  });
   Object.defineProperty(navigator, "maxTouchPoints", {
     configurable: true,
     value: originalMaxTouchPoints,
@@ -486,11 +499,16 @@ function openMatchSetup() {
   fireEvent.click(screen.getByRole("button", { name: "Match Setup" }));
 }
 
-function mockMobileRuntime({ width = 390, maxTouchPoints = 5 } = {}) {
+function mockMobileRuntime({ width = 390, height = 844, maxTouchPoints = 5 } = {}) {
   Object.defineProperty(window, "innerWidth", {
     configurable: true,
     writable: true,
     value: width,
+  });
+  Object.defineProperty(window, "innerHeight", {
+    configurable: true,
+    writable: true,
+    value: height,
   });
   Object.defineProperty(navigator, "maxTouchPoints", {
     configurable: true,
@@ -512,9 +530,14 @@ function mockMobileRuntime({ width = 390, maxTouchPoints = 5 } = {}) {
   });
 }
 
-function syncReplayDirector(nowMs) {
+function syncReplayDirector(elapsedMs) {
+  if (replayDirectorSyncBaseNowMs == null) {
+    replayDirectorSyncBaseNowMs = performance.now();
+  }
+
+  const targetNowMs = replayDirectorSyncBaseNowMs + elapsedMs;
   act(() => {
-    const nextState = replayHookControls.replayDirectorRef.current.update(nowMs);
+    const nextState = replayHookControls.replayDirectorRef.current.update(targetNowMs);
     replayHookControls.setReplayState(nextState);
     replayHookControls.setReplayFrame(replayHookControls.replayDirectorRef.current.getCurrentFrame());
   });

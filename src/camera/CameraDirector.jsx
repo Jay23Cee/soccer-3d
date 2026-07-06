@@ -149,6 +149,22 @@ function applyGoalReplayZoom(position, target) {
   ];
 }
 
+function applyMobileLandscapeCameraFraming(mode, target, position, fov, cameraPresentation) {
+  if (!cameraPresentation?.useMobileLandscapeFraming) {
+    return { position, fov };
+  }
+
+  const override = CAMERA_CONFIG.MOBILE_LANDSCAPE_FRAMING[mode];
+  if (!override) {
+    return { position, fov };
+  }
+
+  return {
+    position: [target[0] + override.xOffset, override.y, target[2] + override.zOffset],
+    fov: Math.min(fov, override.fov),
+  };
+}
+
 function endPresentationTarget() {
   return [...CAMERA_CONFIG.END_PRESENTATION.TARGET];
 }
@@ -221,6 +237,7 @@ function CameraDirector({
   introProgress,
   gameState,
   cameraNudge = [0, 0, 0],
+  cameraPresentation = null,
   prefersReducedMotion = false,
 }) {
   const smoothedRef = useRef({
@@ -400,17 +417,24 @@ function CameraDirector({
       gameState === "intro"
         ? introCamera(introProgress || 0)
         : getModeCameraPosition(targetMode, desiredTarget, effectiveFocus);
+    const framedCamera = applyMobileLandscapeCameraFraming(
+      targetMode,
+      desiredTarget,
+      desiredPosition,
+      modeFov(targetMode),
+      cameraPresentation
+    );
     const goalReplayZoomActive = isReplay && replayEventType === "goal";
     const zoomedPosition = goalReplayZoomActive
-      ? applyGoalReplayZoom(desiredPosition, desiredTarget)
-      : desiredPosition;
+      ? applyGoalReplayZoom(framedCamera.position, desiredTarget)
+      : framedCamera.position;
     const targetFov = goalReplayZoomActive
       ? clamp(
-          modeFov(targetMode) - CAMERA_CONFIG.GOAL_REPLAY_ZOOM.FOV_REDUCTION,
+          framedCamera.fov - CAMERA_CONFIG.GOAL_REPLAY_ZOOM.FOV_REDUCTION,
           CAMERA_CONFIG.GOAL_REPLAY_ZOOM.MIN_FOV,
-          modeFov(targetMode)
+          framedCamera.fov
         )
-      : modeFov(targetMode);
+      : framedCamera.fov;
 
     const alpha = isReplay
       ? CAMERA_CONFIG.REPLAY_TRANSITION_ALPHA

@@ -5,11 +5,16 @@ export default function useSoccerTestApi({
   enabled,
   handleGoal,
   handleOutOfBounds,
+  releaseShotCharge,
+  setInputModeOverride,
+  setLandingScreen,
   setActivePlayerId,
+  startShotCharge,
   setTimeLeft,
   skipHalftime,
   stageE2EScenario,
   triggerPass,
+  triggerTackle,
 }) {
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -25,6 +30,12 @@ export default function useSoccerTestApi({
       getSnapshot: () => createSnapshot(),
       setActivePlayerId: (nextActivePlayerId) => {
         setActivePlayerId(nextActivePlayerId);
+      },
+      setInputModeOverride: (nextInputModeOverride) => {
+        setInputModeOverride(nextInputModeOverride);
+      },
+      setLandingScreen: (nextLandingScreen) => {
+        setLandingScreen(nextLandingScreen);
       },
       setTimeLeft: (nextTimeLeft) => {
         const safeTimeLeft = Number.isFinite(nextTimeLeft)
@@ -50,6 +61,15 @@ export default function useSoccerTestApi({
       triggerPlayerPass: () => {
         triggerPass();
       },
+      triggerTackle: () => {
+        triggerTackle();
+      },
+      startShotCharge: () => {
+        startShotCharge();
+      },
+      releaseShotCharge: () => {
+        releaseShotCharge();
+      },
     };
 
     return () => {
@@ -60,10 +80,15 @@ export default function useSoccerTestApi({
     enabled,
     handleGoal,
     handleOutOfBounds,
+    releaseShotCharge,
+    setInputModeOverride,
+    setLandingScreen,
     setActivePlayerId,
+    startShotCharge,
     setTimeLeft,
     skipHalftime,
     stageE2EScenario,
     triggerPass,
+    triggerTackle,
   ]);
 }

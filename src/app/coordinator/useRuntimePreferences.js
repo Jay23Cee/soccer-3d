@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from "react";
 import { CAMERA_CONFIG, GAME_STATES, REPLAY_CONFIG } from "../../config/gameConfig";
 import { PUBLIC_CONTROL_TARGETS } from "../../config/publicGameConfig";
-import { RUNTIME_INTERACTION_MODES } from "../../runtime/runtimePolicy";
+import { RUNTIME_INTERACTION_MODES, RUNTIME_ORIENTATIONS } from "../../runtime/runtimePolicy";
 import { CAMERA_POV_OPTIONS } from "../appHelpers";
 
 const CONTROL_TARGETS = PUBLIC_CONTROL_TARGETS;
@@ -53,6 +53,9 @@ export default function useRuntimePreferences({
   const showShotMeter = effectiveControlTarget === CONTROL_TARGETS.PLAYER;
   const showMobileSettingsPanel =
     isMobileInteractionMode || inputModeOverride === RUNTIME_INTERACTION_MODES.MOBILE;
+  const showLandscapeRecommendation =
+    isMobileInteractionMode &&
+    resolvedRuntimePolicy.orientation === RUNTIME_ORIENTATIONS.PORTRAIT;
   const canvasDpr = qualityMode === "mobile" ? [1, 1.2] : [1, 1.5];
   const shadowMapSize = qualityMode === "mobile" ? 512 : 1024;
 
@@ -93,6 +96,7 @@ export default function useRuntimePreferences({
     replayActive,
     replayPresentationActive,
     shadowMapSize,
+    showLandscapeRecommendation,
     showFullTimePresentation,
     showMobileSettingsPanel,
     showShotMeter,

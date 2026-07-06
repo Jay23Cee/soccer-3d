@@ -67,6 +67,7 @@ export default function MatchScene({
   ballSnapshot,
   canvasDpr,
   cameraNudge,
+  cameraPresentation,
   cameraRef,
   cameraTelemetryRef,
   cameraSelectionLocked,
@@ -99,6 +100,7 @@ export default function MatchScene({
   replayFrame,
   replayPresentationActive,
   replayState,
+  showReplayWorldLabel = true,
   shotControlBridgeRef,
   shadowMapSize,
   shotPowerMultiplier,
@@ -191,7 +193,7 @@ export default function MatchScene({
     <Canvas
       shadows="percentage"
       dpr={canvasDpr}
-      style={{ height: "100vh", width: "100vw" }}
+      style={{ height: "100%", width: "100%" }}
       gl={{ antialias: true }}
     >
       <PerspectiveCamera ref={cameraRef} makeDefault position={cameraPosition} fov={cameraFov} />
@@ -208,6 +210,7 @@ export default function MatchScene({
         introProgress={introProgress}
         gameState={gameState}
         cameraNudge={cameraNudge}
+        cameraPresentation={cameraPresentation}
         prefersReducedMotion={prefersReducedMotion}
         cameraTelemetryRef={cameraTelemetryRef}
       />
@@ -369,7 +372,7 @@ export default function MatchScene({
         )}
 
         <ReplayWorldLabel
-          visible={replayPresentationActive}
+          visible={showReplayWorldLabel && replayPresentationActive}
           position={replayLabelPosition}
           source={replayState.source}
           playlistIndex={replayState.playlistIndex}

@@ -13,6 +13,7 @@ const snapshotFixture = {
   runtimePolicy: {
     interactionMode: "desktop",
     formFactor: "desktop",
+    orientation: "landscape",
     inputSource: "keyboard",
     hudMode: "desktop",
     controlPolicy: "full",
@@ -21,6 +22,7 @@ const snapshotFixture = {
     mobileControlsEnabled: false,
     inputModeOverride: "auto",
     viewportWidth: 1280,
+    viewportHeight: 720,
     coarsePointer: false,
     anyCoarsePointer: false,
     hasTouch: false,
@@ -91,11 +93,16 @@ describe("useSoccerTestApi", () => {
       enabled: true,
       handleGoal: vi.fn(),
       handleOutOfBounds: vi.fn(),
+      releaseShotCharge: vi.fn(),
+      setInputModeOverride: vi.fn(),
+      setLandingScreen: vi.fn(),
       setActivePlayerId: vi.fn(),
+      startShotCharge: vi.fn(),
       setTimeLeft: vi.fn(),
       skipHalftime: vi.fn(),
       stageE2EScenario: vi.fn(),
       triggerPass: vi.fn(),
+      triggerTackle: vi.fn(),
     };
 
     const initialRender = render(<SoccerTestApiHarness {...props} />);
@@ -116,11 +123,16 @@ describe("useSoccerTestApi", () => {
   test("preserves snapshot keys and proxies the public test API methods", () => {
     const handleGoal = vi.fn();
     const handleOutOfBounds = vi.fn();
+    const releaseShotCharge = vi.fn();
+    const setInputModeOverride = vi.fn();
+    const setLandingScreen = vi.fn();
     const setActivePlayerId = vi.fn();
+    const startShotCharge = vi.fn();
     const setTimeLeft = vi.fn();
     const skipHalftime = vi.fn();
     const stageE2EScenario = vi.fn();
     const triggerPass = vi.fn();
+    const triggerTackle = vi.fn();
 
     window.__SOCCER_E2E__ = true;
 
@@ -130,11 +142,16 @@ describe("useSoccerTestApi", () => {
         enabled
         handleGoal={handleGoal}
         handleOutOfBounds={handleOutOfBounds}
+        releaseShotCharge={releaseShotCharge}
+        setInputModeOverride={setInputModeOverride}
+        setLandingScreen={setLandingScreen}
         setActivePlayerId={setActivePlayerId}
+        startShotCharge={startShotCharge}
         setTimeLeft={setTimeLeft}
         skipHalftime={skipHalftime}
         stageE2EScenario={stageE2EScenario}
         triggerPass={triggerPass}
+        triggerTackle={triggerTackle}
       />
     );
 
@@ -146,18 +163,28 @@ describe("useSoccerTestApi", () => {
     window.__SOCCER_TEST_API__.triggerPhysicalGoal("negativeZ");
     window.__SOCCER_TEST_API__.triggerOutOfBounds({ side: "touchline" });
     window.__SOCCER_TEST_API__.stageScenario("teamOneOffsidePass");
+    window.__SOCCER_TEST_API__.setInputModeOverride("mobile");
+    window.__SOCCER_TEST_API__.setLandingScreen("menu");
     window.__SOCCER_TEST_API__.setTimeLeft(12.6);
     window.__SOCCER_TEST_API__.setActivePlayerId("player_two");
     window.__SOCCER_TEST_API__.triggerPlayerPass();
+    window.__SOCCER_TEST_API__.triggerTackle();
+    window.__SOCCER_TEST_API__.startShotCharge();
+    window.__SOCCER_TEST_API__.releaseShotCharge();
     window.__SOCCER_TEST_API__.skipHalftime();
 
     expect(handleGoal).toHaveBeenNthCalledWith(1, "teamOne");
     expect(handleGoal).toHaveBeenNthCalledWith(2, "negativeZ");
     expect(handleOutOfBounds).toHaveBeenCalledWith({ side: "touchline" });
     expect(stageE2EScenario).toHaveBeenCalledWith("teamOneOffsidePass");
+    expect(setInputModeOverride).toHaveBeenCalledWith("mobile");
+    expect(setLandingScreen).toHaveBeenCalledWith("menu");
     expect(setTimeLeft).toHaveBeenCalledWith(13);
     expect(setActivePlayerId).toHaveBeenCalledWith("player_two");
     expect(triggerPass).toHaveBeenCalledTimes(1);
+    expect(triggerTackle).toHaveBeenCalledTimes(1);
+    expect(startShotCharge).toHaveBeenCalledTimes(1);
+    expect(releaseShotCharge).toHaveBeenCalledTimes(1);
     expect(skipHalftime).toHaveBeenCalledTimes(1);
   });
 });

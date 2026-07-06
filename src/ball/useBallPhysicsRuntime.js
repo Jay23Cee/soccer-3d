@@ -5,6 +5,7 @@ import * as THREE from "three";
 import {
   BALL_BODY_NAME,
   BALL_CONFIG,
+  FIELD_CONFIG,
   PLAYER_ROLES,
   SHOT_METER_CONFIG,
 } from "../config/gameConfig";
@@ -28,6 +29,13 @@ export const BALL_OWNERSHIP_CONFIG = {
   RELEASE_TO_LOOSE_MS: 320,
   REACQUIRE_COOLDOWN_MS: 280,
   PRE_POSSESSION_AUTO_TAP_WINDOW_MS: 200,
+};
+
+export const BALL_STALL_RECOVERY_CONFIG = {
+  MAX_TRAVEL_DISTANCE: 0.2,
+  MAX_SPEED: 0.35,
+  HOLD_MS: 1200,
+  IN_BOUNDS_PADDING: 2,
 };
 
 export const PLAYER_SHOOT_KEY = "d";
@@ -116,6 +124,37 @@ export function normalize2D(vector) {
 
 export function distance2D(a, b) {
   return Math.hypot(a[0] - b[0], a[2] - b[2]);
+}
+
+function isFiniteVector3(vector) {
+  return (
+    Array.isArray(vector) &&
+    vector.length >= 3 &&
+    Number.isFinite(vector[0]) &&
+    Number.isFinite(vector[1]) &&
+    Number.isFinite(vector[2])
+  );
+}
+
+function clampRecoveryPosition(position, scale) {
+  if (!isFiniteVector3(position)) {
+    return [...BALL_CONFIG.SPAWN_POSITION];
+  }
+
+  const groundedY = Math.max(scale, 0.55) + 0.02;
+  return [
+    clamp(
+      position[0],
+      -FIELD_CONFIG.BOUNDARY.X_LIMIT + BALL_STALL_RECOVERY_CONFIG.IN_BOUNDS_PADDING,
+      FIELD_CONFIG.BOUNDARY.X_LIMIT - BALL_STALL_RECOVERY_CONFIG.IN_BOUNDS_PADDING
+    ),
+    groundedY,
+    clamp(
+      position[2],
+      -FIELD_CONFIG.BOUNDARY.Z_LIMIT + BALL_STALL_RECOVERY_CONFIG.IN_BOUNDS_PADDING,
+      FIELD_CONFIG.BOUNDARY.Z_LIMIT - BALL_STALL_RECOVERY_CONFIG.IN_BOUNDS_PADDING
+    ),
+  ];
 }
 
 export function dot2D(left, right) {
@@ -288,6 +327,8 @@ export default function useBallPhysicsRuntime({
   const appliedTackleCommandIdRef = useRef(null);
   const tackleCooldownUntilRef = useRef(0);
   const lastTouchRef = useRef(null);
+  const stallAnchorPositionRef = useRef(null);
+  const stalledSinceAtRef = useRef(0);
 
   const playersById = useMemo(
     () =>
@@ -302,6 +343,11 @@ export default function useBallPhysicsRuntime({
     possessionRef.current = null;
     emitPossessionChange(null);
   }, [emitPossessionChange]);
+
+  const clearStallWatch = useCallback(() => {
+    stallAnchorPositionRef.current = null;
+    stalledSinceAtRef.current = 0;
+  }, []);
 
   const attachPossession = useCallback(
     (actor) => {
@@ -318,9 +364,10 @@ export default function useBallPhysicsRuntime({
         playerId: actor.playerId,
       };
       ballModeRef.current = BALL_MODES.ATTACHED;
+      clearStallWatch();
       emitPossessionChange(possessionRef.current);
     },
-    [emitPossessionChange]
+    [clearStallWatch, emitPossessionChange]
   );
 
   const alignBallToActor = useCallback(
@@ -332,8 +379,9 @@ export default function useBallPhysicsRuntime({
       ballPositionRef.current = anchor;
       velocityRef.current = [0, 0, 0];
       previousVelocityRef.current = [0, 0, 0];
+      clearStallWatch();
     },
-    [api, scale]
+    [api, clearStallWatch, scale]
   );
 
   const placeStationaryBall = useCallback(
@@ -344,8 +392,9 @@ export default function useBallPhysicsRuntime({
       ballPositionRef.current = [...nextPosition];
       velocityRef.current = [0, 0, 0];
       previousVelocityRef.current = [0, 0, 0];
+      clearStallWatch();
     },
-    [api]
+    [api, clearStallWatch]
   );
 
   const releaseLooseBall = useCallback(
@@ -369,10 +418,11 @@ export default function useBallPhysicsRuntime({
           playerId: lastTouch.playerId,
         };
       }
+      clearStallWatch();
       clearPossession();
       kickoffSetupRef.current = null;
     },
-    [api, clearPossession]
+    [api, clearPossession, clearStallWatch]
   );
 
   const resetShotCharge = useCallback(() => {
@@ -434,6 +484,7 @@ export default function useBallPhysicsRuntime({
             playerId: actor.playerId,
           }
         : lastTouchRef.current;
+      clearStallWatch();
       clearPossession();
       kickoffSetupRef.current = null;
 
@@ -459,7 +510,15 @@ export default function useBallPhysicsRuntime({
         }
       }
     },
-    [api, clearPossession, emitKickRelease, emitShotEvent, scale, shotPowerMultiplier]
+    [
+      api,
+      clearPossession,
+      clearStallWatch,
+      emitKickRelease,
+      emitShotEvent,
+      scale,
+      shotPowerMultiplier,
+    ]
   );
 
   const resetBall = useCallback(
@@ -482,6 +541,7 @@ export default function useBallPhysicsRuntime({
       claimCandidateRef.current = null;
       contestCandidateRef.current = null;
       clearPossession();
+      clearStallWatch();
       resetShotCharge();
       outOfBoundsLockRef.current = false;
       triggeredZoneIdRef.current = null;
@@ -500,6 +560,7 @@ export default function useBallPhysicsRuntime({
       clearPossession,
       placeStationaryBall,
       playersById,
+      clearStallWatch,
       resetShotCharge,
     ]
   );
@@ -515,6 +576,7 @@ export default function useBallPhysicsRuntime({
       claimCandidateRef.current = null;
       contestCandidateRef.current = null;
       clearPossession();
+      clearStallWatch();
       resetShotCharge();
       outOfBoundsLockRef.current = false;
       triggeredZoneIdRef.current = null;
@@ -533,7 +595,7 @@ export default function useBallPhysicsRuntime({
           : null;
       placeStationaryBall([spotPosition[0], kickoffHeight, spotPosition[2]]);
     },
-    [clearPossession, placeStationaryBall, resetShotCharge, scale]
+    [clearPossession, clearStallWatch, placeStationaryBall, resetShotCharge, scale]
   );
 
   const resolveLegalActor = useCallback(
@@ -618,6 +680,7 @@ export default function useBallPhysicsRuntime({
     if (!controlsEnabled) {
       directionRef.current = [0, 0, 0];
       releaseProfileRef.current = BALL_RELEASE_PROFILES.loose;
+      clearStallWatch();
       return;
     }
 
@@ -626,9 +689,10 @@ export default function useBallPhysicsRuntime({
     claimCandidateRef.current = null;
     contestCandidateRef.current = null;
     tackleCooldownUntilRef.current = 0;
+    clearStallWatch();
     clearPossession();
     resetShotCharge();
-  }, [clearPossession, controlsEnabled, resetShotCharge]);
+  }, [clearPossession, clearStallWatch, controlsEnabled, resetShotCharge]);
 
   useEffect(() => {
     if (playerControlsEnabled) {
@@ -714,6 +778,7 @@ export default function useBallPhysicsRuntime({
       velocityRef.current = [...frameVelocity];
       previousVelocityRef.current = [...frameVelocity];
       ballModeRef.current = BALL_MODES.LOOSE;
+      clearStallWatch();
       if (possessionRef.current) {
         clearPossession();
       }
@@ -840,6 +905,7 @@ export default function useBallPhysicsRuntime({
     }
 
     if (ballModeRef.current === BALL_MODES.ATTACHED) {
+      clearStallWatch();
       const possessor = currentPossession ? playersById[currentPossession.playerId] : null;
       if (!possessor) {
         ballModeRef.current = BALL_MODES.LOOSE;
@@ -882,10 +948,12 @@ export default function useBallPhysicsRuntime({
     }
 
     if (kickoffSetupRef.current) {
+      clearStallWatch();
       return;
     }
 
     if (controlsEnabled || now < possessionLockUntilRef.current) {
+      clearStallWatch();
       return;
     }
 
@@ -896,10 +964,70 @@ export default function useBallPhysicsRuntime({
       scale
     );
     const bestCandidate = candidates[0] || null;
+    const stallWatchEligible =
+      playerControlsEnabled &&
+      !currentPossession &&
+      ballModeRef.current !== BALL_MODES.ATTACHED &&
+      !replayActive;
+    const currentPosition = ballPositionRef.current;
+    const lowSpeed =
+      Math.hypot(vx, vy, vz) <= BALL_STALL_RECOVERY_CONFIG.MAX_SPEED;
+    const validPosition = isFiniteVector3(currentPosition);
+    const anchorPosition = stallAnchorPositionRef.current;
+    const anchorDistance =
+      anchorPosition && validPosition ? distance2D(anchorPosition, currentPosition) : Infinity;
+    const stalledInPlace =
+      stallWatchEligible &&
+      lowSpeed &&
+      validPosition &&
+      anchorPosition &&
+      anchorDistance <= BALL_STALL_RECOVERY_CONFIG.MAX_TRAVEL_DISTANCE;
+
+    if (stallWatchEligible && lowSpeed && validPosition && !anchorPosition) {
+      stallAnchorPositionRef.current = [...currentPosition];
+      stalledSinceAtRef.current = now;
+    } else if (
+      stallWatchEligible &&
+      lowSpeed &&
+      validPosition &&
+      anchorPosition &&
+      anchorDistance > BALL_STALL_RECOVERY_CONFIG.MAX_TRAVEL_DISTANCE
+    ) {
+      stallAnchorPositionRef.current = [...currentPosition];
+      stalledSinceAtRef.current = now;
+    } else if (!stallWatchEligible || !lowSpeed || !validPosition) {
+      clearStallWatch();
+    }
+
+    if (
+      stalledInPlace &&
+      now - stalledSinceAtRef.current >= BALL_STALL_RECOVERY_CONFIG.HOLD_MS
+    ) {
+      if (bestCandidate?.distance <= BALL_OWNERSHIP_CONFIG.IMMEDIATE_CLAIM_RADIUS) {
+        attachPossession(bestCandidate);
+        alignBallToActor(bestCandidate);
+      } else {
+        ballModeRef.current = BALL_MODES.LOOSE;
+        releaseProfileRef.current = BALL_RELEASE_PROFILES.loose;
+        possessionLockUntilRef.current = 0;
+        releaseToLooseAtRef.current = 0;
+        claimCandidateRef.current = null;
+        contestCandidateRef.current = null;
+        clearPossession();
+        placeStationaryBall(clampRecoveryPosition(currentPosition, scale));
+      }
+
+      clearStallWatch();
+      previousVelocityRef.current = [0, 0, 0];
+      return;
+    }
+
     if (!bestCandidate) {
       claimCandidateRef.current = null;
       return;
     }
+
+    clearStallWatch();
 
     const currentClaim = claimCandidateRef.current;
     if (currentClaim?.playerId !== bestCandidate.playerId) {

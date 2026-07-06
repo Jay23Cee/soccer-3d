@@ -5,6 +5,7 @@ function TeamFlag({ className = "", flagClass, testId }) {
 
 function EndMatchPresentation({
   highlightCount,
+  onRestartMatch,
   onWatchHighlights,
   teamOne,
   teamOneScore,
@@ -87,6 +88,15 @@ function EndMatchPresentation({
               Watch Highlights
             </button>
           ) : null}
+
+          <button
+            className="full-time-card-button is-secondary"
+            data-testid="restart-match-button"
+            onClick={onRestartMatch}
+            type="button"
+          >
+            Restart Match
+          </button>
         </div>
       </section>
     </div>

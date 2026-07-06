@@ -332,6 +332,176 @@ describe("CameraDirector", () => {
     expect(latestCameraState(cameraTelemetryRef).mode).toBe(CAMERA_CONFIG.MODES.BROADCAST_WIDE);
   });
 
+  it("tightens broadcast-wide framing for mobile landscape", () => {
+    const desktopTelemetryRef = createCameraTelemetryRef();
+    const desktopCamera = createMockCamera();
+    const desktopRender = render(
+      <CameraDirector
+        cameraRef={{ current: desktopCamera }}
+        cameraTelemetryRef={desktopTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.BROADCAST_WIDE}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={null}
+        isReplay={false}
+        introProgress={0}
+        gameState="in_play"
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(0.2 + step * 0.05);
+    }
+
+    const desktopState = latestCameraState(desktopTelemetryRef);
+    desktopRender.unmount();
+
+    const mobileTelemetryRef = createCameraTelemetryRef();
+    const mobileCamera = createMockCamera();
+    render(
+      <CameraDirector
+        cameraRef={{ current: mobileCamera }}
+        cameraTelemetryRef={mobileTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.BROADCAST_WIDE}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={null}
+        isReplay={false}
+        introProgress={0}
+        gameState="in_play"
+        cameraPresentation={{ useMobileLandscapeFraming: true }}
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(2 + step * 0.05);
+    }
+
+    const mobileState = latestCameraState(mobileTelemetryRef);
+    expect(mobileState.fov).toBeLessThan(desktopState.fov);
+    expect(distanceBetween(mobileState.position, mobileState.target)).toBeLessThan(
+      distanceBetween(desktopState.position, desktopState.target)
+    );
+  });
+
+  it("tightens replay framing for mobile landscape without changing the replay target", () => {
+    const desktopTelemetryRef = createCameraTelemetryRef();
+    const desktopCamera = createMockCamera();
+    const desktopRender = render(
+      <CameraDirector
+        cameraRef={{ current: desktopCamera }}
+        cameraTelemetryRef={desktopTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.REPLAY}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={{
+          ball: { position: [8, 1, -12] },
+          cameraTarget: [6, 7, -10],
+        }}
+        isReplay
+        introProgress={0}
+        gameState="in_play"
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(0.2 + step * 0.05);
+    }
+
+    const desktopState = latestCameraState(desktopTelemetryRef);
+    desktopRender.unmount();
+
+    const mobileTelemetryRef = createCameraTelemetryRef();
+    const mobileCamera = createMockCamera();
+    render(
+      <CameraDirector
+        cameraRef={{ current: mobileCamera }}
+        cameraTelemetryRef={mobileTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.REPLAY}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={{
+          ball: { position: [8, 1, -12] },
+          cameraTarget: [6, 7, -10],
+        }}
+        isReplay
+        introProgress={0}
+        gameState="in_play"
+        cameraPresentation={{ useMobileLandscapeFraming: true }}
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(2 + step * 0.05);
+    }
+
+    const mobileState = latestCameraState(mobileTelemetryRef);
+    expect(mobileState.target[0]).toBeCloseTo(desktopState.target[0], 1);
+    expect(mobileState.target[1]).toBeCloseTo(desktopState.target[1], 1);
+    expect(mobileState.target[2]).toBeCloseTo(desktopState.target[2], 1);
+    expect(mobileState.fov).toBeLessThan(desktopState.fov);
+    expect(distanceBetween(mobileState.position, mobileState.target)).toBeLessThan(
+      distanceBetween(desktopState.position, desktopState.target)
+    );
+  });
+
+  it("does not change untouched camera modes when mobile landscape framing is enabled", () => {
+    const desktopTelemetryRef = createCameraTelemetryRef();
+    const desktopCamera = createMockCamera();
+    const desktopRender = render(
+      <CameraDirector
+        cameraRef={{ current: desktopCamera }}
+        cameraTelemetryRef={desktopTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.ATTACKING_THIRD}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={null}
+        isReplay={false}
+        introProgress={0}
+        gameState="in_play"
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(0.2 + step * 0.05);
+    }
+
+    const desktopState = latestCameraState(desktopTelemetryRef);
+    desktopRender.unmount();
+
+    const mobileTelemetryRef = createCameraTelemetryRef();
+    const mobileCamera = createMockCamera();
+    render(
+      <CameraDirector
+        cameraRef={{ current: mobileCamera }}
+        cameraTelemetryRef={mobileTelemetryRef}
+        mode={CAMERA_CONFIG.MODES.ATTACKING_THIRD}
+        ballPosition={[8, 1, -12]}
+        playerPositions={[[0, 0, 0], [18, 0, 12]]}
+        goalkeeperPositions={[[0, 0, -70], [0, 0, 70]]}
+        replayFrame={null}
+        isReplay={false}
+        introProgress={0}
+        gameState="in_play"
+        cameraPresentation={{ useMobileLandscapeFraming: true }}
+      />
+    );
+
+    for (let step = 0; step < 30; step += 1) {
+      tickFrame(2 + step * 0.05);
+    }
+
+    const mobileState = latestCameraState(mobileTelemetryRef);
+    expect(mobileState.fov).toBeCloseTo(desktopState.fov, 1);
+    expect(distanceBetween(mobileState.position, desktopState.position)).toBeLessThan(1);
+    expect(distanceBetween(mobileState.target, desktopState.target)).toBeLessThan(1);
+  });
+
   it("keeps the full-time end orbit centered on the presentation target while orbiting", () => {
     const cameraTelemetryRef = createCameraTelemetryRef();
     const camera = createMockCamera();

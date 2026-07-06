@@ -122,6 +122,7 @@ export default function useDerivedAppViewModel({
   setOptionsExpanded,
   setSoundEnabled,
   shadowMapSize,
+  showLandscapeRecommendation,
   shotControlBridgeRef,
   shotMeterState,
   showFullTimePresentation,
@@ -218,6 +219,7 @@ export default function useDerivedAppViewModel({
       : "Direct ball physics";
   const soundLabel = soundEnabled ? "Sound on" : "Sound off";
   const statusLabel = `Status: ${statusText(gameState)}${replayState.isPlaying ? " | Replay" : ""}`;
+  const landscapeRecommendationLabel = "Best played in landscape.";
   const { mobileTutorialOpen, dismissMobileTutorial, openMobileTutorial } = useMobileTutorial({
     isMobileInteractionMode,
     matchStarted,
@@ -276,7 +278,7 @@ export default function useDerivedAppViewModel({
   const advancedOptionsPanel = renderMatchOptionsPanel(false);
   const optionsPanel = optionsExpanded ? renderMatchOptionsPanel(true) : null;
   const helpText = isMobileInteractionMode
-    ? "Mobile controls: drag the left stick to move, hold Sprint to burst, hold and release Shoot to strike, tap Pass to combine, and tap Switch or Tackle while defending. Open the sheet for camera, restart, and advanced options."
+    ? "Mobile controls: drag the left stick to move, hold Sprint to burst, hold and release Shoot to strike, tap Pass to combine, and tap Switch or Tackle while defending. Open the pause menu for camera, restart, and advanced options."
     : `${
         effectiveControlTarget === CONTROL_TARGETS.PLAYER
           ? "Controls: Arrow keys move your player. Hold A to sprint. Touch the ball to dribble, hold D to charge, release to kick. Press S to pass to your teammate. Press C to loft a clear into space. Press F to tackle near the ball carrier. Press Tab to switch players when Team One has no possession."
@@ -404,6 +406,7 @@ export default function useDerivedAppViewModel({
     createTestApiSnapshot,
     endMatch: {
       highlightCount: archivedReplayClips.length,
+      onRestartMatch: returnToLandingHub,
       onWatchHighlights: startHighlightPlaylist,
       teamOne: TEAM_ONE,
       teamOneScore,
@@ -438,6 +441,7 @@ export default function useDerivedAppViewModel({
       mobileControls,
       mobileControlSettings,
       mobileTutorialOpen,
+      landscapeRecommendationLabel,
       onDismissMobileTutorial: dismissMobileTutorial,
       onOpenMobileTutorial: openMobileTutorial,
       onResetBall: () => safeResetBall(),
@@ -456,6 +460,7 @@ export default function useDerivedAppViewModel({
       replayState,
       returnToLandingHub,
       runtimePolicy: resolvedRuntimePolicy,
+      showLandscapeRecommendation,
       shotMeterPercent,
       shotMeterState,
       showFullTimePresentation,
@@ -495,6 +500,7 @@ export default function useDerivedAppViewModel({
       selectedCameraLabel: selectedCameraOption.label,
       selectedDifficultyDetail: selectedDifficultyOption.detail,
       setupSummaryItems,
+      showLandscapeRecommendation,
       statusLabel,
       teamOneName: TEAM_ONE.name,
       teamTwoName: TEAM_TWO.name,
@@ -510,6 +516,11 @@ export default function useDerivedAppViewModel({
       ballSnapshot,
       canvasDpr,
       cameraNudge,
+      cameraPresentation: {
+        useMobileLandscapeFraming:
+          resolvedRuntimePolicy.mobileControlsEnabled &&
+          resolvedRuntimePolicy.orientation === "landscape",
+      },
       cameraRef,
       cameraSelectionLocked,
       canScore,
@@ -541,6 +552,7 @@ export default function useDerivedAppViewModel({
       replayFrame,
       replayPresentationActive,
       replayState,
+      showReplayWorldLabel: !resolvedRuntimePolicy.mobileControlsEnabled,
       shotControlBridgeRef,
       shadowMapSize,
       shotPowerMultiplier,

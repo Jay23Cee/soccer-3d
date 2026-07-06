@@ -230,6 +230,7 @@ export default function useAppCoordinator() {
     replayActive,
     replayPresentationActive,
     shadowMapSize,
+    showLandscapeRecommendation,
     showFullTimePresentation,
     showMobileSettingsPanel,
     showShotMeter,
@@ -406,7 +407,7 @@ export default function useAppCoordinator() {
   });
   resetReplayPresentationStateRef.current = resetReplayPresentationState;
 
-  const { mapMovementKeyToForce, triggerPass } = usePlayerControls({
+  const { mapMovementKeyToForce, triggerPass, triggerTackle } = usePlayerControls({
     activePlayerId,
     cameraPovMode,
     cameraPovOptions: CAMERA_POV_OPTIONS,
@@ -445,6 +446,12 @@ export default function useAppCoordinator() {
     tackleCommand,
     touchMovementVectorRef,
   });
+  const startShotCharge = useCallback(() => {
+    shotControlBridgeRef.current?.start?.();
+  }, [shotControlBridgeRef]);
+  const releaseShotCharge = useCallback(() => {
+    shotControlBridgeRef.current?.release?.();
+  }, [shotControlBridgeRef]);
   const mobileControls = useMobileControls({
     enabled: resolvedRuntimePolicy.mobileControlsEnabled,
     isMobileInteractionMode,
@@ -733,6 +740,7 @@ export default function useAppCoordinator() {
     setOptionsExpanded,
     setSoundEnabled,
     shadowMapSize,
+    showLandscapeRecommendation,
     shotControlBridgeRef,
     shotMeterState,
     showFullTimePresentation,
@@ -756,11 +764,16 @@ export default function useAppCoordinator() {
     enabled: PUBLIC_GAME_CONFIG.features.enableE2ETestApi,
     handleGoal,
     handleOutOfBounds,
+    releaseShotCharge,
+    setInputModeOverride,
+    setLandingScreen,
     setActivePlayerId,
+    startShotCharge,
     setTimeLeft,
     skipHalftime,
     stageE2EScenario,
     triggerPass,
+    triggerTackle,
   });
 
   return appViewModel;

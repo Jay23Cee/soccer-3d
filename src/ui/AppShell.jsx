@@ -4,11 +4,13 @@ export default function AppShell({
   qualityMode,
   runtimePolicy = null,
 }) {
+  const runtimeClasses = runtimePolicy
+    ? ` interaction-${runtimePolicy.interactionMode} form-${runtimePolicy.formFactor} orientation-${runtimePolicy.orientation}`
+    : "";
+
   return (
     <div
-      className={`app-shell quality-${qualityMode}${
-        prefersReducedMotion ? " reduced-motion" : ""
-      }${runtimePolicy ? ` interaction-${runtimePolicy.interactionMode} form-${runtimePolicy.formFactor}` : ""}`}
+      className={`app-shell quality-${qualityMode}${prefersReducedMotion ? " reduced-motion" : ""}${runtimeClasses}`}
     >
       {children}
     </div>

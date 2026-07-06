@@ -39,6 +39,12 @@ npm run e2e:headed
 npm run preview
 ```
 
+Public runtime config note:
+
+- Override public startup defaults in `.env.local`.
+- `VITE_DEFAULT_BALL_SCALE` controls the default ball size used on boot and in the setup slider.
+- Restart the Vite dev server after changing env values so the new defaults are picked up.
+
 ## Startup Path
 The real startup path is:
 

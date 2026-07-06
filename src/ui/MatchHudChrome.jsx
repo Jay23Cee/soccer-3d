@@ -79,32 +79,56 @@ export function MatchEventBanner({ event }) {
   }
 
   if (event.type === MATCH_EVENT_TYPES.GOAL) {
-    return <p className="match-event-banner event-goal">{event.teamName.toUpperCase()} GOAL</p>;
+    return (
+      <p className="match-event-banner event-goal" data-testid="match-event-banner">
+        {event.teamName.toUpperCase()} GOAL
+      </p>
+    );
   }
 
   if (event.type === MATCH_EVENT_TYPES.HALFTIME) {
-    return <p className="match-event-banner event-halftime">HALF-TIME</p>;
+    return (
+      <p className="match-event-banner event-halftime" data-testid="match-event-banner">
+        HALF-TIME
+      </p>
+    );
   }
 
   if (event.type === MATCH_EVENT_TYPES.OFFSIDE) {
-    return <p className="match-event-banner event-save">OFFSIDE</p>;
+    return (
+      <p className="match-event-banner event-save" data-testid="match-event-banner">
+        OFFSIDE
+      </p>
+    );
   }
 
   if (event.type === MATCH_EVENT_TYPES.BOOST) {
     return (
-      <p className="match-event-banner event-boost">
+      <p className="match-event-banner event-boost" data-testid="match-event-banner">
         {event.label.toUpperCase()} BOOST x{event.comboMultiplier.toFixed(2)}
       </p>
     );
   }
 
   if (event.type === "perfect_shot") {
-    return <p className="match-event-banner event-perfect">PERFECT SHOT</p>;
+    return (
+      <p className="match-event-banner event-perfect" data-testid="match-event-banner">
+        PERFECT SHOT
+      </p>
+    );
   }
 
   if (event.type === MATCH_EVENT_TYPES.SAVE) {
-    return <p className="match-event-banner event-save">{event.teamName.toUpperCase()} SAVE</p>;
+    return (
+      <p className="match-event-banner event-save" data-testid="match-event-banner">
+        {event.teamName.toUpperCase()} SAVE
+      </p>
+    );
   }
 
-  return <p className="match-event-banner event-end">FULL TIME</p>;
+  return (
+    <p className="match-event-banner event-end" data-testid="match-event-banner">
+      FULL TIME
+    </p>
+  );
 }

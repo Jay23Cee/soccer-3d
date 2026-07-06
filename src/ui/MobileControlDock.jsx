@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TEAM_IDS } from "../config/gameConfig";
 
+const EMPTY_VECTOR = Object.freeze({ x: 0, z: 0 });
+
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
@@ -27,6 +29,16 @@ function opacityForSetting(opacity) {
   }
 }
 
+function createIdleJoystickUiState() {
+  return {
+    engaged: false,
+    knobX: 0,
+    knobY: 0,
+    originX: null,
+    originY: null,
+  };
+}
+
 export default function MobileControlDock({
   activeProfile,
   controlsEnabled,
@@ -44,14 +56,12 @@ export default function MobileControlDock({
   const secondaryHoldTimeoutRef = useRef(null);
   const shootPointerIdRef = useRef(null);
   const sprintPointerIdRef = useRef(null);
+  const joystickUiStateRef = useRef(createIdleJoystickUiState());
+  const joystickVectorRef = useRef(EMPTY_VECTOR);
   const pointerRegistryRef = useRef(new Set());
-  const [joystickUiState, setJoystickUiState] = useState({
-    engaged: false,
-    knobX: 0,
-    knobY: 0,
-    originX: null,
-    originY: null,
-  });
+  const suspendedJoystickRef = useRef(null);
+  const disabledRef = useRef(disabled);
+  const [joystickUiState, setJoystickUiState] = useState(() => createIdleJoystickUiState());
   const playerHasPossession =
     possessionState?.teamId === TEAM_IDS.TEAM_ONE && possessionState?.playerId === activeProfile.playerId;
   const {
@@ -89,6 +99,11 @@ export default function MobileControlDock({
     syncPointerCount();
   };
 
+  const setJoystickUi = (nextState) => {
+    joystickUiStateRef.current = nextState;
+    setJoystickUiState(nextState);
+  };
+
   const updateJoystickVector = (clientX, clientY) => {
     const surface = joystickSurfaceRef.current;
     if (!surface) {
@@ -96,7 +111,7 @@ export default function MobileControlDock({
     }
 
     const rect = surface.getBoundingClientRect();
-    const maxRadius = Math.min(rect.width, rect.height) * 0.24 * scale;
+    const maxRadius = Math.max(0.0001, Math.min(rect.width, rect.height) * 0.24 * scale);
     const defaultOrigin = {
       x: rect.left + rect.width / 2,
       y: rect.top + rect.height / 2,
@@ -120,25 +135,63 @@ export default function MobileControlDock({
       z: clamp(clampedY / maxRadius, -1, 1),
     };
 
+    joystickVectorRef.current = vector;
     setMovementVector(vector);
-    setJoystickUiState((current) => ({
-      ...current,
+    setJoystickUi({
+      ...joystickUiStateRef.current,
       engaged: true,
       knobX: clampedX,
       knobY: clampedY,
-    }));
+    });
   };
 
-  const resetJoystick = () => {
-    joystickPointerIdRef.current = null;
-    setMovementVector({ x: 0, z: 0 });
-    setJoystickUiState({
-      engaged: false,
-      knobX: 0,
-      knobY: 0,
-      originX: null,
-      originY: null,
-    });
+  const clearJoystickUi = () => {
+    setJoystickUi(createIdleJoystickUiState());
+  };
+
+  const releaseJoystickSession = (pointerId = joystickPointerIdRef.current) => {
+    if (pointerId !== null && pointerId !== undefined) {
+      removePointer(pointerId);
+    }
+
+    if (joystickPointerIdRef.current === pointerId) {
+      joystickPointerIdRef.current = null;
+    }
+
+    suspendedJoystickRef.current = null;
+    joystickVectorRef.current = EMPTY_VECTOR;
+    setMovementVector(EMPTY_VECTOR);
+    clearJoystickUi();
+  };
+
+  const suspendJoystickSession = () => {
+    if (joystickPointerIdRef.current === null) {
+      return;
+    }
+
+    suspendedJoystickRef.current = {
+      pointerId: joystickPointerIdRef.current,
+      uiState: { ...joystickUiStateRef.current },
+      vector: { ...joystickVectorRef.current },
+    };
+    setMovementVector(EMPTY_VECTOR);
+  };
+
+  const restoreSuspendedJoystickSession = () => {
+    const suspendedJoystick = suspendedJoystickRef.current;
+    if (!suspendedJoystick || joystickPointerIdRef.current !== suspendedJoystick.pointerId) {
+      return;
+    }
+
+    if (!pointerRegistryRef.current.has(suspendedJoystick.pointerId)) {
+      suspendedJoystickRef.current = null;
+      clearJoystickUi();
+      return;
+    }
+
+    joystickVectorRef.current = { ...suspendedJoystick.vector };
+    setJoystickUi({ ...suspendedJoystick.uiState });
+    setMovementVector(suspendedJoystick.vector);
   };
 
   const handleJoystickPointerDown = (event) => {
@@ -148,15 +201,16 @@ export default function MobileControlDock({
 
     event.preventDefault();
     joystickPointerIdRef.current = event.pointerId;
+    suspendedJoystickRef.current = null;
     addPointer(event.pointerId);
     event.currentTarget.setPointerCapture?.(event.pointerId);
 
     if (mobileControlSettings.joystickMode === "floating") {
-      setJoystickUiState((current) => ({
-        ...current,
+      setJoystickUi({
+        ...joystickUiStateRef.current,
         originX: event.clientX,
         originY: event.clientY,
-      }));
+      });
     }
 
     updateJoystickVector(event.clientX, event.clientY);
@@ -178,7 +232,11 @@ export default function MobileControlDock({
 
     event.preventDefault();
     removePointer(event.pointerId);
-    resetJoystick();
+    joystickPointerIdRef.current = null;
+    suspendedJoystickRef.current = null;
+    joystickVectorRef.current = EMPTY_VECTOR;
+    setMovementVector(EMPTY_VECTOR);
+    clearJoystickUi();
   };
 
   const handleTapAction = (event, callback) => {
@@ -287,16 +345,80 @@ export default function MobileControlDock({
   };
 
   useEffect(() => {
-    if (!controlsEnabled || !disabled) {
+    const wasDisabled = disabledRef.current;
+    disabledRef.current = disabled;
+
+    if (disabled) {
+      if (!wasDisabled) {
+        suspendJoystickSession();
+        clearSecondaryHoldTimeout();
+
+        if (secondaryPointerIdRef.current !== null) {
+          removePointer(secondaryPointerIdRef.current);
+          secondaryPointerIdRef.current = null;
+          secondaryHoldTriggeredRef.current = false;
+        }
+
+        if (shootPointerIdRef.current !== null) {
+          removePointer(shootPointerIdRef.current);
+          shootPointerIdRef.current = null;
+        }
+
+        if (sprintPointerIdRef.current !== null) {
+          removePointer(sprintPointerIdRef.current);
+          sprintPointerIdRef.current = null;
+        }
+
+        cancelShoot();
+        setSprintHeld(false);
+      }
       return;
     }
 
-    pointerRegistryRef.current.clear();
-    setActivePointerCount(0);
-    resetJoystick();
-    cancelShoot();
-    setSprintHeld(false);
-  }, [cancelShoot, controlsEnabled, disabled, setActivePointerCount, setSprintHeld]);
+    if (wasDisabled) {
+      restoreSuspendedJoystickSession();
+    }
+  }, [cancelShoot, disabled, setSprintHeld]);
+
+  useEffect(() => {
+    const handleWindowPointerEnd = (event) => {
+      const pointerId = event.pointerId;
+
+      if (pointerId === joystickPointerIdRef.current) {
+        releaseJoystickSession(pointerId);
+        return;
+      }
+
+      if (pointerId === secondaryPointerIdRef.current) {
+        removePointer(pointerId);
+        clearSecondaryHoldTimeout();
+        secondaryPointerIdRef.current = null;
+        secondaryHoldTriggeredRef.current = false;
+        return;
+      }
+
+      if (pointerId === shootPointerIdRef.current) {
+        removePointer(pointerId);
+        shootPointerIdRef.current = null;
+        cancelShoot();
+        return;
+      }
+
+      if (pointerId === sprintPointerIdRef.current) {
+        removePointer(pointerId);
+        sprintPointerIdRef.current = null;
+        setSprintHeld(false);
+      }
+    };
+
+    window.addEventListener("pointercancel", handleWindowPointerEnd);
+    window.addEventListener("pointerup", handleWindowPointerEnd);
+
+    return () => {
+      window.removeEventListener("pointercancel", handleWindowPointerEnd);
+      window.removeEventListener("pointerup", handleWindowPointerEnd);
+    };
+  }, [cancelShoot, setSprintHeld]);
 
   useEffect(
     () => () => {

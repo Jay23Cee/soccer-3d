@@ -2,6 +2,7 @@ function HalftimeOverlay({
   canSkip = false,
   matchStats,
   onSkip,
+  skipLabel = "Skip Halftime (Space)",
   teamOne,
   teamOneScore,
   teamTwo,
@@ -33,7 +34,7 @@ function HalftimeOverlay({
         onClick={onSkip}
         disabled={!canSkip}
       >
-        {canSkip ? "Skip Halftime (Space)" : "Halftime Starting..."}
+        {canSkip ? skipLabel : "Halftime Starting..."}
       </button>
     </section>
   );

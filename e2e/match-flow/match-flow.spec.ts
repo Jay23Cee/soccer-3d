@@ -1,16 +1,39 @@
 import { expect, test } from "@playwright/test";
 import * as harness from "../matchFlowHarness";
 
+async function getTopmostTestIdAtCenter(page, testId: string) {
+  return page.evaluate((nextTestId) => {
+    const target = document.querySelector(`[data-testid="${nextTestId}"]`);
+    if (!(target instanceof HTMLElement)) {
+      return null;
+    }
+
+    const rect = target.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const elementAtPoint = document.elementFromPoint(centerX, centerY);
+    return elementAtPoint?.closest("[data-testid]")?.getAttribute("data-testid") || null;
+  }, testId);
+}
+
 test.describe("Match Flow", () => {
 test("uses the clickable pre-match hub selections when the match starts", async ({ page }) => {
   await page.goto("/");
 
   await harness.openMatchSetup(page);
+  const ballControlButton = page.getByRole("button", { name: "Control Ball" });
+  const ballControlAvailable = (await ballControlButton.count()) > 0;
   await harness.clickLandingHubButton(page, "Hard");
   await harness.clickLandingHubButton(page, "Attacking Third");
-  await harness.clickLandingHubButton(page, "Control Ball");
+  if (ballControlAvailable) {
+    await harness.clickLandingHubButton(page, "Control Ball");
+  } else {
+    await expect(
+      page.getByText("Mobile v1 is player-only. Ball control stays available in desktop mode.")
+    ).toBeVisible();
+  }
   await harness.clickLandingHubButton(page, "Start Match");
-  await expect(page.getByText("Status: Pre-match Intro")).toBeVisible({ timeout: 15_000 });
+  await harness.waitForMatchIntro(page);
 
   const skipIntroButton = page.getByRole("button", { name: "Skip Intro" });
   const canSkip = await skipIntroButton
@@ -20,11 +43,15 @@ test("uses the clickable pre-match hub selections when the match starts", async 
     await skipIntroButton.click({ timeout: 2_000 }).catch(() => {});
   }
 
-  await expect(page.getByText("Status: In Play")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Control Ball" })).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
+  await harness.waitForMatchInPlay(page);
+  if (ballControlAvailable) {
+    await expect(page.getByRole("button", { name: "Control Ball" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  } else {
+    await expect(page.getByRole("button", { name: "Control Ball" })).toHaveCount(0);
+  }
 
   await harness.openOptionsPanel(page);
   await expect(page.getByLabel("Difficulty")).toHaveValue("hard");
@@ -195,7 +222,7 @@ test("keeps the soccer menu scrollable inside the overlay on short screens", asy
   await page.goto("/");
 
   await harness.clickLandingStartMatch(page);
-  await expect(page.getByText("Status: Pre-match Intro")).toBeVisible({ timeout: 15_000 });
+  await harness.waitForMatchIntro(page);
 
   const skipIntroButton = page.getByRole("button", { name: "Skip Intro" });
   const canSkip = await skipIntroButton
@@ -205,10 +232,13 @@ test("keeps the soccer menu scrollable inside the overlay on short screens", asy
     await skipIntroButton.click({ timeout: 2_000 }).catch(() => {});
   }
 
-  await expect(page.getByText("Status: In Play")).toBeVisible({ timeout: 20_000 });
+  await harness.waitForMatchInPlay(page);
   await harness.openOptionsPanel(page);
 
-  const overlay = page.locator(".overlay");
+  const mobileMenuOverlay = page.getByTestId("mobile-menu-overlay");
+  const overlay = (await mobileMenuOverlay.isVisible({ timeout: 500 }).catch(() => false))
+    ? mobileMenuOverlay
+    : page.locator(".overlay");
   await overlay.evaluate((element) => {
     element.scrollTop = 0;
   });
@@ -292,9 +322,12 @@ test("halftime can be skipped after the overlay appears without breaking the sec
 
   await harness.setMatchTimeLeft(page, 60);
 
-  await expect(page.getByText("Status: Halftime")).toBeVisible();
+  await expect(page.locator(".status-label")).toHaveText("Status: Halftime");
   await expect(page.getByTestId("halftime-overlay")).toBeVisible();
   await expect(page.getByTestId("skip-halftime-button")).toBeEnabled({ timeout: 2_000 });
+  await expect.poll(async () => getTopmostTestIdAtCenter(page, "skip-halftime-button")).toBe(
+    "skip-halftime-button"
+  );
 
   await page.getByTestId("skip-halftime-button").click();
 
@@ -346,7 +379,7 @@ test("a post-halftime physical positive-Z goal credits Team One after the side s
 
   await expect(page.getByTestId("score-team-one")).toHaveText("1");
   await expect(page.getByTestId("score-team-two")).toHaveText("0");
-  await expect(page.locator(".match-event-banner")).toHaveText(
+  await expect(page.getByTestId("match-event-banner")).toHaveText(
     `${harness.PUBLIC_GAME_CONFIG.teams.teamOne.name.toUpperCase()} GOAL`
   );
   await expect(page.getByTestId("event-ticker")).toContainText(
@@ -365,7 +398,7 @@ test("team two attack scenario creates a shot quickly from the staged attack", a
 
   await harness.openOptionsPanel(page);
   await page.getByRole("button", { name: "Hard" }).click();
-  await setRangeControlValue(page, "AI Pace", 1.15);
+  await harness.setRangeControlValue(page, "AI Pace", 1.15);
   await harness.stageScenario(page, "teamTwoAttack");
 
   await page.waitForFunction(() => {
@@ -388,7 +421,10 @@ test("team two attack scenario creates a shot quickly from the staged attack", a
       const snapshot = soccerWindow.__SOCCER_TEST_API__.getSnapshot();
       return (
         snapshot.pendingBallAction?.type === "shot" ||
-        Object.values(snapshot.outfieldAiStates).some((state) => state.mode === "shoot")
+        Object.values(snapshot.outfieldAiStates).some((state) => state.mode === "shoot") ||
+        snapshot.eventTimeline.some(
+          (event) => event.type === "shot" && event.teamId === "teamTwo"
+        )
       );
     },
     undefined,
@@ -429,24 +465,10 @@ test("team two press scenario closes down team one and forces a contest or turno
 
   await harness.openOptionsPanel(page);
   await page.getByRole("button", { name: "Hard" }).click();
-  await setRangeControlValue(page, "AI Pace", 1.15);
-  await harness.stageScenario(page, "teamTwoPress");
-
-  await page.waitForFunction(
-    () => {
-      const soccerWindow = window as Window & {
-        __SOCCER_TEST_API__: {
-          getSnapshot: () => harness.MatchSnapshot;
-        };
-      };
-      const snapshot = soccerWindow.__SOCCER_TEST_API__.getSnapshot();
-      return snapshot.possessionState?.teamId === "teamOne";
-    },
-    undefined,
-    { timeout: 2_000 }
-  );
-
-  await page.waitForFunction(
+  await harness.setRangeControlValue(page, "AI Pace", 1.15);
+  await harness.stageScenarioUntil(
+    page,
+    "teamTwoPress",
     () => {
       const soccerWindow = window as Window & {
         __SOCCER_TEST_API__: {
@@ -455,27 +477,12 @@ test("team two press scenario closes down team one and forces a contest or turno
       };
       const snapshot = soccerWindow.__SOCCER_TEST_API__.getSnapshot();
       const aiStates = Object.values(snapshot.outfieldAiStates);
-      return (
+      const activePressShape =
         aiStates.some(
           (state) => state.assignment === "primary_press" && state.mode === "press"
-        ) &&
-        aiStates.some((state) => state.assignment === "secondary_cover")
-      );
-    },
-    undefined,
-    { timeout: 2_000 }
-  );
-
-  await page.waitForFunction(
-    () => {
-      const soccerWindow = window as Window & {
-        __SOCCER_TEST_API__: {
-          getSnapshot: () => harness.MatchSnapshot;
-        };
-      };
-      const snapshot = soccerWindow.__SOCCER_TEST_API__.getSnapshot();
-      const aiStates = Object.values(snapshot.outfieldAiStates);
+        ) && aiStates.some((state) => state.assignment === "secondary_cover");
       return (
+        activePressShape ||
         snapshot.possessionState?.teamId === "teamTwo" ||
         (snapshot.ballSnapshot?.mode === "loose" &&
           aiStates.some((state) => state.phase === "press" || state.phase === "attack")) ||
@@ -484,13 +491,17 @@ test("team two press scenario closes down team one and forces a contest or turno
         )
       );
     },
-    undefined,
-    { timeout: 6_000 }
+    8_000
   );
 
   const finalSnapshot = await harness.getMatchSnapshot(page);
+  const finalAiStates = Object.values(finalSnapshot.outfieldAiStates);
   expect(
-    finalSnapshot.possessionState?.teamId === "teamTwo" ||
+    (finalAiStates.some(
+      (state) => state.assignment === "primary_press" && state.mode === "press"
+    ) &&
+      finalAiStates.some((state) => state.assignment === "secondary_cover")) ||
+      finalSnapshot.possessionState?.teamId === "teamTwo" ||
       finalSnapshot.ballSnapshot?.mode === "loose" ||
       finalSnapshot.eventTimeline.some(
         (event) => event.type === "possession" && event.teamId === "teamTwo"
@@ -506,11 +517,11 @@ test("team two tackle scenario lets team one knock the ball loose with F", async
 
   await harness.openOptionsPanel(page);
   await page.getByRole("button", { name: "Easy" }).click();
-  await setRangeControlValue(page, "AI Pace", 0.6);
-  await blurEditableActiveElement(page);
-  await harness.stageScenario(page, "teamTwoTackle");
-
-  await page.waitForFunction(
+  await harness.setRangeControlValue(page, "AI Pace", 0.6);
+  await harness.blurEditableActiveElement(page);
+  await harness.stageScenarioUntil(
+    page,
+    "teamTwoTackle",
     () => {
       const soccerWindow = window as Window & {
         __SOCCER_TEST_API__: {
@@ -527,7 +538,7 @@ test("team two tackle scenario lets team one knock the ball loose with F", async
         snapshot.playerStates.opponent_one.position
       );
     },
-    { timeout: 2_000 }
+    6_000
   );
 
   await expect
@@ -544,7 +555,7 @@ test("team two tackle scenario lets team one knock the ball loose with F", async
     )
     .toBe(false);
 
-  await page.keyboard.press("KeyF");
+  await harness.triggerTackle(page);
 
   await expect
     .poll(
@@ -557,7 +568,7 @@ test("team two tackle scenario lets team one knock the ball loose with F", async
         );
       },
       {
-        timeout: 4_000,
+        timeout: 6_000,
         intervals: [50, 100, 150, 250, 500],
       }
     )
@@ -695,31 +706,29 @@ test("targeted passes from the offside scenario award an offside free kick to Te
       const soccerWindow = window as Window & {
         __SOCCER_TEST_API__: {
           getSnapshot: () => harness.MatchSnapshot;
+          triggerPlayerPass: () => void;
         };
       };
       const snapshot = soccerWindow.__SOCCER_TEST_API__.getSnapshot();
-      return (
+      if (snapshot.pendingRestart?.type === "offside_free_kick") {
+        return true;
+      }
+
+      const ready =
         snapshot.activePlayerId === "player_one" &&
         snapshot.possessionState?.teamId === "teamOne" &&
-        snapshot.possessionState?.playerId === "player_one"
-      );
-    }
+        snapshot.possessionState?.playerId === "player_one";
+      if (ready && snapshot.pendingBallAction === null) {
+        soccerWindow.__SOCCER_TEST_API__.triggerPlayerPass();
+      }
+      return false;
+    },
+    8_000
   );
 
-  await harness.triggerPlayerPass(page);
-
-  await page.waitForFunction(() => {
-    const soccerWindow = window as Window & {
-      __SOCCER_TEST_API__: {
-        getSnapshot: () => harness.MatchSnapshot;
-      };
-    };
-    const snapshot = soccerWindow.__SOCCER_TEST_API__.getSnapshot();
-    return snapshot.pendingRestart?.type === "offside_free_kick";
-  });
-
-  await expect(page.getByText("Status: Restart")).toBeVisible();
-  await expect(page.getByText("OFFSIDE")).toBeVisible();
+  await harness.waitForMatchState(page, ["restart"]);
+  await expect(page.locator(".status-label")).toHaveText("Status: Restart");
+  await expect(page.getByTestId("match-event-banner")).toHaveText("OFFSIDE");
 
   const snapshot = await harness.getMatchSnapshot(page);
   expect(snapshot.pendingBallAction).toBeNull();

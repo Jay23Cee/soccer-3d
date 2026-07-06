@@ -226,7 +226,7 @@ describe("Camera", () => {
       expect(povSelect).toBeDisabled();
       expect(harness.getLatestCameraDirectorProps().mode).toBe(harness.CAMERA_CONFIG.MODES.END_ORBIT);
 
-      harness.fireEvent.click(harness.screen.getByRole("button", { name: "Restart Match" }));
+      harness.fireEvent.click(harness.screen.getByTestId("restart-match-button"));
       expect(harness.screen.getByText("Status: Idle")).toBeInTheDocument();
       expect(harness.screen.getByTestId("landing-hero")).toBeInTheDocument();
       expect(harness.getLatestCameraDirectorProps().mode).toBe(harness.CAMERA_CONFIG.MODES.LANDING_HERO);

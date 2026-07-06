@@ -8,6 +8,8 @@
 
 body {
   margin: 0;
+  min-height: 100svh;
+  min-height: 100dvh;
   font-family: "Rajdhani", "Segoe UI", sans-serif;
   background:
     radial-gradient(circle at 14% 8%, rgba(46, 230, 162, 0.16), transparent 30%),
@@ -24,5 +26,7 @@ code {
 
 #root {
   width: 100vw;
-  height: 100vh;
+  min-height: 100svh;
+  min-height: 100dvh;
+  height: 100dvh;
 }

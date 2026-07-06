@@ -367,6 +367,21 @@ export const GOALKEEPER_CONFIG = {
   RESET_MS: 560,
 };
 
+const MOBILE_LANDSCAPE_CAMERA_FRAMING = Object.freeze({
+  "broadcast-wide": Object.freeze({
+    xOffset: 66,
+    y: 66,
+    zOffset: 86,
+    fov: 48,
+  }),
+  replay: Object.freeze({
+    xOffset: 58,
+    y: 65,
+    zOffset: 42,
+    fov: 38,
+  }),
+});
+
 export const CAMERA_CONFIG = {
   MODES: {
     LANDING_HERO: "landing-hero",
@@ -395,6 +410,7 @@ export const CAMERA_CONFIG = {
     FOV_REDUCTION: 5,
     MIN_FOV: 36,
   },
+  MOBILE_LANDSCAPE_FRAMING: MOBILE_LANDSCAPE_CAMERA_FRAMING,
   LANDING_HERO: {
     TARGET: [0, 8, 0],
     BASE_POSITION: [0, 27, 58],

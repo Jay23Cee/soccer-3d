@@ -25,6 +25,7 @@ export default function LandingFlow({
   selectedCameraLabel,
   selectedDifficultyDetail,
   setupSummaryItems,
+  showLandscapeRecommendation,
   statusLabel,
   teamOneName,
   teamTwoName,
@@ -65,6 +66,7 @@ export default function LandingFlow({
           onSelectCamera={onSelectCamera}
           onSelectControlTarget={onSelectControlTarget}
           optionsPanel={optionsPanel}
+          showLandscapeRecommendation={showLandscapeRecommendation}
         />
       )}
     </LandingHero>

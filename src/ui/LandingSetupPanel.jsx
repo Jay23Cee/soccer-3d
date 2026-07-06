@@ -24,6 +24,7 @@ function LandingSetupPanel({
   onSelectCamera,
   onSelectControlTarget,
   optionsPanel,
+  showLandscapeRecommendation = false,
 }) {
   return (
     <section className={`landing-menu-shell${isMobileLayout ? " is-mobile" : ""}`}>
@@ -45,6 +46,12 @@ function LandingSetupPanel({
             <span className="fixture-vs">vs</span>
             <span>{teamTwoName}</span>
           </p>
+
+          {showLandscapeRecommendation && (
+            <p className="orientation-recommendation" data-testid="orientation-recommendation">
+              Best played in landscape.
+            </p>
+          )}
 
           <section className="hub-summary" data-testid="setup-summary">
             <p className="hub-summary-kicker">Current Setup</p>

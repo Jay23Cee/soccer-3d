@@ -60,6 +60,16 @@ describe("harness.App Flow", () => {
     expect(document.querySelector(".overlay")).not.toBeInTheDocument();
   });
 
+  test("boots the live ball scale from the parsed public config defaults", () => {
+    harness.render(<harness.App />);
+    harness.startAndSkipIntro();
+
+    expect(harness.screen.getByTestId("soccer-ball")).toHaveAttribute(
+      "data-scale",
+      String(harness.PUBLIC_GAME_CONFIG.defaults.ballScale)
+    );
+  });
+
   test("uses the compact mobile setup shell and hides desktop-only ball control on touch devices", () => {
     harness.mockMobileRuntime();
 
@@ -67,11 +77,24 @@ describe("harness.App Flow", () => {
     harness.openMatchSetup();
 
     expect(harness.screen.getByText("Advanced settings")).toBeInTheDocument();
+    expect(harness.screen.getByTestId("orientation-recommendation")).toHaveTextContent(
+      "Best played in landscape."
+    );
     expect(harness.screen.queryByRole("button", { name: "Control Ball" })).not.toBeInTheDocument();
     expect(
       harness.screen.getByText("Mobile v1 is player-only. Ball control stays available in desktop mode.")
     ).toBeInTheDocument();
     expect(harness.screen.getByLabelText("Input Mode")).toHaveValue("auto");
+  });
+
+  test("keeps the mobile setup footer reachable and hides the portrait hint in landscape", () => {
+    harness.mockMobileRuntime({ width: 915, height: 412 });
+
+    harness.render(<harness.App />);
+    harness.openMatchSetup();
+
+    expect(harness.screen.getByRole("button", { name: "Start Match" })).toBeInTheDocument();
+    expect(harness.screen.queryByTestId("orientation-recommendation")).not.toBeInTheDocument();
   });
 
   test("returns from the setup menu back to the configured title harness.screen without starting", () => {
@@ -87,7 +110,7 @@ describe("harness.App Flow", () => {
     expect(harness.screen.getByText("Status: Idle")).toBeInTheDocument();
   });
 
-  test("renders the mobile match shell, tutorial, and bottom sheet on touch-first devices", () => {
+  test("renders the stripped mobile match shell and opens a full-screen pause menu", () => {
     harness.mockMobileRuntime();
 
     harness.render(<harness.App />);
@@ -98,16 +121,72 @@ describe("harness.App Flow", () => {
     harness.fireEvent.click(harness.screen.getByRole("button", { name: "Skip Intro" }));
 
     expect(harness.screen.getByTestId("mobile-hud")).toBeInTheDocument();
+    expect(harness.screen.getByTestId("orientation-recommendation")).toHaveTextContent(
+      "Best played in landscape."
+    );
     expect(harness.screen.getByTestId("mobile-control-dock")).toBeInTheDocument();
+    expect(harness.screen.getByTestId("mobile-menu-button")).toBeInTheDocument();
+    expect(harness.screen.getByTestId("mobile-live-score")).toHaveTextContent("BRA 0 - 0 ARG");
+    expect(harness.screen.queryByTestId("active-player-label")).not.toBeInTheDocument();
+    expect(harness.screen.queryByTestId("shot-meter")).not.toBeInTheDocument();
+    expect(harness.screen.queryByTestId("stamina-meter")).not.toBeInTheDocument();
     expect(document.querySelector(".overlay")).not.toBeInTheDocument();
 
     harness.fireEvent.click(harness.screen.getByRole("button", { name: "Menu" }));
-    expect(harness.screen.getByTestId("mobile-bottom-sheet")).toBeInTheDocument();
+    expect(harness.screen.getByTestId("mobile-menu-overlay")).toBeInTheDocument();
     expect(harness.screen.getByLabelText("Left-Handed Layout")).toBeInTheDocument();
     expect(harness.screen.getByLabelText("Control Size")).toBeInTheDocument();
+    expect(harness.screen.getByTestId("mobile-control-dock")).toHaveClass("is-disabled");
   });
 
-  test("applies left-handed mobile control layout from the compact sheet settings", () => {
+  test("keeps mobile gameplay field-first and moves match info into the menu overlay", () => {
+    harness.mockMobileRuntime({ width: 915, height: 412 });
+
+    harness.render(<harness.App />);
+    harness.fireEvent.click(harness.screen.getByRole("button", { name: "Press Start" }));
+    harness.fireEvent.click(harness.screen.getByRole("button", { name: "Start Playing" }));
+    harness.fireEvent.click(harness.screen.getByRole("button", { name: "Skip Intro" }));
+
+    expect(harness.screen.getByTestId("mobile-hud")).toBeInTheDocument();
+    expect(harness.screen.queryByTestId("broadcast-scoreboard")).not.toBeInTheDocument();
+    expect(harness.screen.queryByTestId("orientation-recommendation")).not.toBeInTheDocument();
+    expect(harness.screen.getByTestId("mobile-menu-button")).toBeInTheDocument();
+    expect(harness.screen.getByTestId("mobile-live-score")).toHaveTextContent("BRA 0 - 0 ARG");
+    expect(harness.getLatestCameraDirectorProps()?.cameraPresentation).toEqual({
+      useMobileLandscapeFraming: true,
+    });
+    expect(harness.screen.queryByTestId("active-player-label")).not.toBeInTheDocument();
+    expect(harness.screen.queryByTestId("shot-meter")).not.toBeInTheDocument();
+    expect(harness.screen.queryByTestId("stamina-meter")).not.toBeInTheDocument();
+
+    harness.fireEvent.click(harness.screen.getByRole("button", { name: "Menu" }));
+    expect(harness.screen.getByTestId("mobile-menu-overlay")).toBeInTheDocument();
+    expect(harness.screen.getByTestId("mobile-menu-scorecard")).toHaveTextContent("BRA 0 - 0 ARG");
+    expect(harness.screen.getByTestId("active-player-label")).toBeInTheDocument();
+    expect(harness.screen.getByTestId("stamina-meter")).toBeInTheDocument();
+  });
+
+  test("uses a dedicated compact replay card for mobile replay and hides the world replay label", () => {
+    harness.mockMobileRuntime({ width: 915, height: 412 });
+
+    harness.render(<harness.App />);
+    harness.fireEvent.click(harness.screen.getByRole("button", { name: "Press Start" }));
+    harness.fireEvent.click(harness.screen.getByRole("button", { name: "Start Playing" }));
+    harness.fireEvent.click(harness.screen.getByRole("button", { name: "Skip Intro" }));
+    harness.seedReplayBuffer();
+
+    harness.fireEvent.click(harness.screen.getByTestId("goal-teamOne"));
+    harness.syncReplayDirector(12_000);
+
+    expect(harness.screen.getByTestId("mobile-live-score")).toHaveTextContent("BRA 1 - 0 ARG");
+    expect(harness.screen.getByTestId("mobile-live-score")).toHaveAttribute("data-layout", "replay-card");
+    expect(harness.screen.getByTestId("mobile-replay-title")).toHaveTextContent("Goal Replay");
+    expect(harness.screen.getByTestId("mobile-live-score")).toHaveTextContent("Replay");
+    expect(harness.screen.queryByTestId("replay-world-label")).not.toBeInTheDocument();
+    expect(harness.screen.getByTestId("skip-replay-button")).toBeInTheDocument();
+  });
+
+  test("applies left-handed mobile control layout from the full-screen pause menu", () => {
     harness.mockMobileRuntime();
 
     harness.render(<harness.App />);
@@ -116,7 +195,7 @@ describe("harness.App Flow", () => {
     harness.fireEvent.click(harness.screen.getByRole("button", { name: "Skip Intro" }));
     harness.fireEvent.click(harness.screen.getByRole("button", { name: "Menu" }));
     harness.fireEvent.click(harness.screen.getByLabelText("Left-Handed Layout"));
-    harness.fireEvent.click(harness.screen.getByRole("button", { name: "Close" }));
+    harness.fireEvent.click(harness.screen.getByRole("button", { name: "Resume Match" }));
 
     expect(harness.screen.getByTestId("mobile-control-dock")).toHaveClass("is-left-handed");
   });

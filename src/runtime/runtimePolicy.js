@@ -15,6 +15,11 @@ export const RUNTIME_FORM_FACTORS = Object.freeze({
   DESKTOP: "desktop",
 });
 
+export const RUNTIME_ORIENTATIONS = Object.freeze({
+  PORTRAIT: "portrait",
+  LANDSCAPE: "landscape",
+});
+
 export const RUNTIME_INPUT_SOURCES = Object.freeze({
   KEYBOARD: "keyboard",
   TOUCH: "touch",
@@ -42,6 +47,7 @@ export const RUNTIME_SAFE_AREA_MODES = Object.freeze({
 });
 
 const PHONE_MAX_WIDTH = 767;
+const PHONE_MAX_SHORTEST_SIDE = 540;
 const TABLET_MAX_WIDTH = 1180;
 
 function safeMatchMedia(windowObject, query) {
@@ -83,6 +89,7 @@ export function detectInputSource({
 export function resolveRuntimePolicy({
   inputModeOverride = INPUT_MODE_OVERRIDES.AUTO,
   viewportWidth = 1440,
+  viewportHeight = 900,
   hasTouch = false,
   coarsePointer = false,
   anyCoarsePointer = false,
@@ -93,6 +100,7 @@ export function resolveRuntimePolicy({
     ? inputModeOverride
     : INPUT_MODE_OVERRIDES.AUTO;
   const safeWidth = Number.isFinite(viewportWidth) ? viewportWidth : 1440;
+  const safeHeight = Number.isFinite(viewportHeight) ? viewportHeight : 900;
   const touchFirst = coarsePointer || (anyCoarsePointer && hasTouch);
   const mobileDetected =
     normalizedOverride === INPUT_MODE_OVERRIDES.MOBILE ||
@@ -101,16 +109,20 @@ export function resolveRuntimePolicy({
   const interactionMode = mobileDetected
     ? RUNTIME_INTERACTION_MODES.MOBILE
     : RUNTIME_INTERACTION_MODES.DESKTOP;
+  const shortestViewportSide = Math.min(safeWidth, safeHeight);
   const formFactor =
     interactionMode === RUNTIME_INTERACTION_MODES.DESKTOP
       ? RUNTIME_FORM_FACTORS.DESKTOP
-      : safeWidth <= PHONE_MAX_WIDTH
+      : shortestViewportSide <= PHONE_MAX_SHORTEST_SIDE
         ? RUNTIME_FORM_FACTORS.PHONE
         : RUNTIME_FORM_FACTORS.TABLET;
+  const orientation =
+    safeHeight > safeWidth ? RUNTIME_ORIENTATIONS.PORTRAIT : RUNTIME_ORIENTATIONS.LANDSCAPE;
 
   return {
     interactionMode,
     formFactor,
+    orientation,
     inputSource: detectInputSource({
       interactionMode,
       navigatorObject,
@@ -131,6 +143,7 @@ export function resolveRuntimePolicy({
     mobileControlsEnabled: interactionMode === RUNTIME_INTERACTION_MODES.MOBILE,
     inputModeOverride: normalizedOverride,
     viewportWidth: safeWidth,
+    viewportHeight: safeHeight,
     coarsePointer,
     anyCoarsePointer,
     hasTouch,
@@ -147,10 +160,12 @@ export function detectRuntimePolicy({
   const anyCoarsePointer = safeMatchMedia(windowObject, "(any-pointer: coarse)");
   const hasTouch = hasTouchCapability(windowObject, navigatorObject);
   const viewportWidth = Number.isFinite(windowObject?.innerWidth) ? windowObject.innerWidth : 1440;
+  const viewportHeight = Number.isFinite(windowObject?.innerHeight) ? windowObject.innerHeight : 900;
 
   return resolveRuntimePolicy({
     inputModeOverride,
     viewportWidth,
+    viewportHeight,
     hasTouch,
     coarsePointer,
     anyCoarsePointer,

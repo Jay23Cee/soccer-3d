@@ -24,10 +24,11 @@ export default function MatchHud({
   ...hudProps
 }) {
   const useCompactMobileHud = runtimePolicy?.hudMode === "compactMobile";
+  const halftimeSkipLabel = useCompactMobileHud ? "Skip Halftime" : "Skip Halftime (Space)";
 
   return (
     <>
-      {matchStarted && (
+      {matchStarted && !useCompactMobileHud && (
         <>
           <BroadcastScoreboard
             teamOne={teamOne}
@@ -47,6 +48,7 @@ export default function MatchHud({
       {matchStarted &&
         (useCompactMobileHud ? (
           <MobileMatchHud
+            landscapeRecommendationLabel={hudProps.landscapeRecommendationLabel}
             mobileControls={mobileControls}
             mobileControlSettings={mobileControlSettings}
             mobileTutorialOpen={mobileTutorialOpen}
@@ -54,7 +56,10 @@ export default function MatchHud({
             onOpenMobileTutorial={onOpenMobileTutorial}
             runtimePolicy={runtimePolicy}
             teamOne={teamOne}
+            teamOneScore={teamOneScore}
             teamTwo={teamTwo}
+            teamTwoScore={teamTwoScore}
+            timeLeft={timeLeft}
             matchEvent={matchEvent}
             {...hudProps}
           />
@@ -76,6 +81,7 @@ export default function MatchHud({
           matchStats={hudProps.matchStats}
           canSkip={halftimeState.canSkip}
           onSkip={skipHalftime}
+          skipLabel={halftimeSkipLabel}
         />
       )}
     </>
